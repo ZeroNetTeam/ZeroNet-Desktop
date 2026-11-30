@@ -37,7 +37,7 @@ static COUNTRIES: &str = include_str!("../assets/globe/countries.txt");
 const ARC_POINTS: usize = 72;
 
 /// Where Iran's users are, when nothing says otherwise.
-pub const TEHRAN: LatLon = LatLon {
+pub const IRAN_CENTRE: LatLon = LatLon {
     lat: 35.7,
     lon: 51.4,
 };
@@ -179,8 +179,8 @@ fn parse_countries(text: &str) -> HashMap<[u8; 2], LatLon> {
 }
 
 /// Where the user is, without asking: the country of the language setting
-/// (`fa_IR.UTF-8` is Iran), and Iran when there is none. `Tehran` stands for
-/// the whole country because that is where most people are.
+/// (`fa_IR.UTF-8` is Iran), and Iran when there is none. `IRAN_CENTRE` is
+/// a point near Iran's centre, standing for the whole country.
 pub fn home_from_locale(earth: &Earth, locale: Option<&str>) -> LatLon {
     let code = locale
         .and_then(|value| value.split('.').next())
@@ -193,8 +193,8 @@ pub fn home_from_locale(earth: &Earth, locale: Option<&str>) -> LatLon {
                 .to_ascii_uppercase()
         });
     match code.as_deref() {
-        Some("IR") | None => TEHRAN,
-        Some(code) => earth.country(code).unwrap_or(TEHRAN),
+        Some("IR") | None => IRAN_CENTRE,
+        Some(code) => earth.country(code).unwrap_or(IRAN_CENTRE),
     }
 }
 
@@ -784,10 +784,10 @@ mod tests {
     #[test]
     fn home_follows_the_language_region_and_falls_back_to_iran() {
         let earth = Earth::get();
-        assert_eq!(home_from_locale(earth, Some("fa_IR.UTF-8")), TEHRAN);
-        assert_eq!(home_from_locale(earth, None), TEHRAN);
-        assert_eq!(home_from_locale(earth, Some("C")), TEHRAN);
-        assert_eq!(home_from_locale(earth, Some("garbage_QQ.UTF-8")), TEHRAN);
+        assert_eq!(home_from_locale(earth, Some("fa_IR.UTF-8")), IRAN_CENTRE);
+        assert_eq!(home_from_locale(earth, None), IRAN_CENTRE);
+        assert_eq!(home_from_locale(earth, Some("C")), IRAN_CENTRE);
+        assert_eq!(home_from_locale(earth, Some("garbage_QQ.UTF-8")), IRAN_CENTRE);
         let de = home_from_locale(earth, Some("de_DE.UTF-8@euro"));
         assert_eq!(Some(de), earth.country("DE"));
     }
@@ -824,7 +824,7 @@ mod tests {
     #[test]
     fn a_route_runs_from_home_to_the_server_and_lifts_in_the_middle() {
         let route = Route::new(
-            TEHRAN,
+            IRAN_CENTRE,
             LatLon {
                 lat: 52.5,
                 lon: 13.4,
@@ -832,7 +832,7 @@ mod tests {
         );
         let start = lat_lon_of(route.at(0.0));
         let end = lat_lon_of(route.at(1.0));
-        assert!((start.lat - TEHRAN.lat).abs() < 0.01 && (start.lon - TEHRAN.lon).abs() < 0.01);
+        assert!((start.lat - IRAN_CENTRE.lat).abs() < 0.01 && (start.lon - IRAN_CENTRE.lon).abs() < 0.01);
         assert!((end.lat - 52.5).abs() < 0.01 && (end.lon - 13.4).abs() < 0.01);
         let mid = route.at(0.5);
         assert!(
@@ -845,7 +845,7 @@ mod tests {
 
     #[test]
     fn a_route_to_the_same_place_and_to_the_far_side_do_not_break() {
-        let same = Route::new(TEHRAN, TEHRAN);
+        let same = Route::new(IRAN_CENTRE, IRAN_CENTRE);
         assert!(same.points.iter().all(|p| p.iter().all(|c| c.is_finite())));
         let antipode = Route::new(
             LatLon {
@@ -881,7 +881,7 @@ mod tests {
         let color = Color::Rgb(200, 160, 40);
         Scene {
             earth,
-            home: TEHRAN,
+            home: IRAN_CENTRE,
             route,
             state: OrbState::Idle,
             palette: GlobePalette {
@@ -922,7 +922,7 @@ mod tests {
     #[test]
     fn following_the_route_turns_the_camera_toward_its_middle() {
         let earth = Earth::get();
-        let route = Route::new(TEHRAN, earth.country("US").unwrap());
+        let route = Route::new(IRAN_CENTRE, earth.country("US").unwrap());
         let away = camera_for(&scene(earth, Some(&route), 0.0, 0.0));
         let facing = camera_for(&scene(earth, Some(&route), 0.0, 1.0));
         let mid = unit_vector(route.center);
@@ -938,7 +938,7 @@ mod tests {
         use ratatui::Terminal;
 
         let earth = Earth::get();
-        let route = Route::new(TEHRAN, earth.country("NL").unwrap());
+        let route = Route::new(IRAN_CENTRE, earth.country("NL").unwrap());
         for (w, h) in [(4u16, 3u16), (12, 6), (40, 20), (90, 30)] {
             for state in [
                 OrbState::Idle,
