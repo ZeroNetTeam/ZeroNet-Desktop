@@ -3317,7 +3317,7 @@ impl App<'_> {
              \n\
              What happened:\n\n\
              What you expected:\n",
-            version = env!("CARGO_PKG_VERSION"),
+            version = zeronet_tui::update::CURRENT_VERSION,
             os = std::env::consts::OS,
             arch = std::env::consts::ARCH,
             caps = self.caps.describe(),
