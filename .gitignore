@@ -49,3 +49,6 @@ CHANGELOG*
 # The ignore file itself (root only, so nested ones keep working)
 /.gitignore
 .wrangler/
+
+# Throwaway build cache root; never part of the tree.
+tmpdisk/
