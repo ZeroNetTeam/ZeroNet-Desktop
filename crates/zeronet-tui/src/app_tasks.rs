@@ -407,17 +407,37 @@ impl App<'_> {
                     .dialled()
                     .filter(|id| self.config_by_id(*id).is_some_and(|c| c.is_found()));
                 match &result {
-                    Ok(delay) => self.toasts.success(format!(
-                        "{node} is carrying traffic · {} ms",
-                        delay.as_millis()
-                    )),
+                    Ok(delay) => {
+                        self.bg.health.note_ok();
+                        self.toasts.success(format!(
+                            "{node} is carrying traffic · {} ms",
+                            delay.as_millis()
+                        ));
+                    }
                     Err(reason) if found.is_some() => self.toasts.warning(format!(
                         "{node} connected but carries no traffic ({reason})."
                     )),
                     Err(reason) => self.toasts.warning(format!(
                         "Connected to {node}, but no traffic gets through it ({reason}). \
-                         Apps using the proxy will not load. Try another profile, or press F to find one."
+                         Apps using the proxy will not load. Trying another profile…"
                     )),
+                }
+                if result.is_ok() {
+                    // The first post-connect check counts as this tunnel's
+                    // probe, so the watchdog does not repeat it immediately.
+                    self.bg.health.mark_probed(Instant::now());
+                }
+                if let Err(reason) = &result {
+                    // The post-connect check is the first probe. For a profile
+                    // the user imported or subscribed to, nothing else would
+                    // act on it until the 60 s watchdog tick, so feed it in and
+                    // confirm on the next tick. A found server already has its
+                    // own replacement path in `on_found_health`.
+                    self.bg.health.probe_now();
+                    let outcome = self.bg.health.note_failure(false);
+                    if found.is_none() && outcome == Outcome::Recover {
+                        self.recover_connection(reason).await;
+                    }
                 }
                 // A found server: its result is shared, and a dead one is
                 // replaced by the next that worked.
@@ -800,7 +820,9 @@ impl App<'_> {
         {
             return; // a probe is already in the air
         }
-        let resumed = std::mem::take(&mut self.bg.resumed);
+        // Peek, do not take: consuming the flag before the quiet/probe-due
+        // checks threw away a real resume on a busy or already-probed tick.
+        let resumed = self.bg.resumed;
         let quiet = self
             .bg
             .last_traffic
@@ -811,6 +833,7 @@ impl App<'_> {
         if !self.bg.health.probe_due(now, resumed) {
             return;
         }
+        self.bg.resumed = false;
         self.bg.health.mark_probed(now);
         self.bg.health_deadline = Some(now + PROBE_DEADLINE);
         let events = self.bg.tx.clone();
@@ -963,6 +986,9 @@ impl App<'_> {
 
     /// Check, off the frame loop, that the live connection carries traffic.
     pub(crate) fn begin_health_check(&mut self) {
+        // Do not let the watchdog start a second probe while this one is in
+        // the air; its result is fed into the same state below.
+        self.bg.health_deadline = Some(Instant::now() + PROBE_DEADLINE);
         let events = self.bg.tx.clone();
         let revision = self.stats.revision;
         let node = self.stats.active_node_name.clone();

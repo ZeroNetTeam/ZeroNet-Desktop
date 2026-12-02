@@ -1552,6 +1552,10 @@ impl<'a> App<'a> {
                     "Connected to {}. Checking it carries traffic…",
                     self.stats.active_node_name
                 ));
+                // A new connection inherits nothing from the old one: the
+                // watchdog's probe clock, failure count and recovery budget
+                // all belong to the tunnel that was just replaced.
+                self.bg.health.reset();
                 self.begin_health_check();
                 // The configured mode is applied on connect, not on launch:
                 // pointing the desktop at a proxy that is not yet listening
