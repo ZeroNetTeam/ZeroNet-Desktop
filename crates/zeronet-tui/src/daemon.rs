@@ -938,19 +938,24 @@ pub fn prepare_runnable_config_with(raw_config: &str, options: &EngineOptions) -
         return Ok(serde_json::to_string_pretty(&built)?);
     }
 
-    let mut val: serde_json::Value =
+    let parsed: serde_json::Value =
         serde_json::from_str(trimmed).map_err(|e| anyhow::anyhow!("invalid config JSON: {e}"))?;
 
-    let map = if let Some(arr) = val.as_array_mut() {
-        if arr.is_empty() {
-            anyhow::bail!("config array is empty");
+    // The desktop runs one selected profile. Normalize the first object
+    // before applying its policy: applying to the outer array is a no-op,
+    // leaving imported listener addresses, ports, and TUN settings intact.
+    let mut val = match parsed {
+        serde_json::Value::Array(configs) => {
+            let first = configs
+                .into_iter()
+                .next()
+                .context("config array is empty")?;
+            anyhow::ensure!(first.is_object(), "first config must be an object");
+            first
         }
-        arr[0]
-            .as_object_mut()
-            .context("first config must be an object")?
-    } else {
-        val.as_object_mut().context("config must be an object")?
+        other => other,
     };
+    let map = val.as_object_mut().context("config must be an object")?;
 
     let outbounds = map
         .entry("outbounds")
@@ -3013,6 +3018,71 @@ mod tests {
         }
         // The engine has to accept what we just built.
         assert_eq!(validate_profile(LINK, &opts), Ok(()));
+    }
+
+    #[test]
+    fn array_profile_receives_the_same_runtime_settings_as_one_object() {
+        let profile = serde_json::json!({
+            "outbounds": [{"tag":"proxy","protocol":"freedom"}],
+            "inbounds": [
+                {"tag":"socks-in","protocol":"socks","port":10808},
+                {"tag":"http-in","protocol":"http","port":10809}
+            ],
+        });
+        let opts = EngineOptions {
+            socks_port: 18741,
+            http_port: 18742,
+            allow_lan: true,
+            lan_credential: Some(new_lan_credential()),
+            ..EngineOptions::default()
+        };
+        let object = prepare_runnable_config_with(&profile.to_string(), &opts).unwrap();
+        let array = serde_json::json!([profile, {"outbounds":[]}]).to_string();
+        let normalized = prepare_runnable_config_with(&array, &opts).unwrap();
+        assert_eq!(object, normalized);
+        let config: serde_json::Value = serde_json::from_str(&normalized).unwrap();
+        for (protocol, port) in [("socks", opts.socks_port), ("http", opts.http_port)] {
+            let inbound = inbound_named(&config, protocol);
+            assert_eq!(inbound["port"], port);
+            assert_eq!(inbound["listen"], "0.0.0.0");
+            assert_eq!(inbound["settings"]["auth"], "password");
+        }
+        assert_eq!(validate_profile(&array, &opts), Ok(()));
+    }
+
+    #[test]
+    fn array_profile_produces_a_tun_request_only_when_enabled() {
+        let raw = r#"[{"outbounds":[{"tag":"proxy","protocol":"freedom"}]}]"#;
+        let off = EngineOptions::default();
+        let config = prepare_runnable_config_with(raw, &off).unwrap();
+        assert!(crate::elevate::request_from_config(&config, "").is_none());
+
+        let on = EngineOptions {
+            tun_mode: true,
+            tun_device_name: "zeronet-test".into(),
+            tun_mtu: 1400,
+            ..off
+        };
+        let config = prepare_runnable_config_with(raw, &on).unwrap();
+        let tun = crate::elevate::request_from_config(&config, "").expect("configured TUN");
+        assert_eq!(tun.name, "zeronet-test");
+        assert_eq!(tun.mtu, 1400);
+    }
+
+    #[test]
+    fn array_profile_must_start_with_an_object() {
+        let opts = EngineOptions::default();
+        for (raw, expected) in [
+            ("[]", "config array is empty"),
+            ("[false, {}]", "first config must be an object"),
+        ] {
+            assert_eq!(
+                prepare_runnable_config_with(raw, &opts)
+                    .unwrap_err()
+                    .to_string(),
+                expected
+            );
+        }
     }
 
     /// The default install is loopback-only, so it must stay as frictionless

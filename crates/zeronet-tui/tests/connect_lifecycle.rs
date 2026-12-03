@@ -86,6 +86,37 @@ async fn await_status(
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn array_profile_runs_on_the_configured_local_ports() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let daemon = ZeroNetDaemon::spawn();
+    let opts = options_at(14);
+    let mut profile: serde_json::Value = serde_json::from_str(&sample_profile()).unwrap();
+    profile["inbounds"] = serde_json::json!([
+        {"tag":"socks-in", "protocol":"socks", "port":10808},
+        {"tag":"http-in", "protocol":"http", "port":10809}
+    ]);
+    daemon
+        .connect(
+            serde_json::json!([profile]).to_string(),
+            "array-node".into(),
+            opts.clone(),
+        )
+        .await
+        .unwrap();
+    let status = await_status(&daemon, ConnectionStatus::Connected, Duration::from_secs(5)).await;
+    assert_eq!(status, ConnectionStatus::Connected);
+    assert!(
+        port_is_accepting(opts.socks_port).await,
+        "configured SOCKS port is not accepting"
+    );
+    assert!(
+        port_is_accepting(opts.http_port).await,
+        "configured HTTP port is not accepting"
+    );
+    daemon.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn connect_reports_connected_only_once_listeners_are_bound() {
     let _ = rustls::crypto::ring::default_provider().install_default();
     let daemon = ZeroNetDaemon::spawn();
