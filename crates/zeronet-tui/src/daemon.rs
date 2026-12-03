@@ -823,6 +823,16 @@ pub fn validate_profile(raw_config: &str, options: &EngineOptions) -> Result<(),
     }
 
     let (_, cfg, _) = parsed.remove(0);
+    if !cfg!(feature = "psiphon")
+        && cfg
+            .outbounds
+            .iter()
+            .any(|outbound| matches!(outbound.protocol, zero_config::OutboundProtocol::Psiphon(_)))
+    {
+        return Err(
+            "this build does not support Psiphon; use a build with the psiphon feature".into(),
+        );
+    }
     zero_config::RuntimeGeneration::compile(cfg, GenerationId(1))
         .map(|_| ())
         .map_err(|e| describe_config_error(&e.to_string()))
@@ -879,32 +889,40 @@ pub fn prepare_runnable_config_with(raw_config: &str, options: &EngineOptions) -
         anyhow::bail!("profile is empty");
     }
 
-    let is_link = [
-        "vless://",
-        "trojan://",
-        "vmess://",
-        "ss://",
-        "hysteria2://",
-        "hy2://",
-        "tuic://",
-        "juicity://",
-        "anytls://",
-        "zerov1://",
-        "tide://",
-        "masterdns://",
-        "socks5://",
-        "socks://",
-        "tor://",
-        "wireguard://",
-        "wg://",
-        "warp://",
-    ]
-    .iter()
-    .any(|scheme| trimmed.starts_with(scheme));
+    let is_link = trimmed.split_once("://").is_some_and(|(scheme, _)| {
+        [
+            "vless",
+            "trojan",
+            "vmess",
+            "ss",
+            "hysteria2",
+            "hy2",
+            "hysteria",
+            "tuic",
+            "juicity",
+            "anytls",
+            "psiphon",
+            "aether",
+            "chain",
+            "zerov1",
+            "tide",
+            "masterdns",
+            "socks5",
+            "socks5h",
+            "socks",
+            "tor",
+            "wireguard",
+            "wg",
+            "warp",
+        ]
+        .iter()
+        .any(|known| scheme.eq_ignore_ascii_case(known))
+    });
 
     if is_link {
+        let outbounds = crate::sharelink::profile_outbounds(trimmed).map_err(anyhow::Error::msg)?;
         let preset = zero_config::IranPreset {
-            outbounds: zero_config::presets::outbounds_from_links([trimmed]),
+            outbounds,
             listen: options.listen_address().to_string(),
             socks_port: options.socks_port,
             http_port: Some(options.http_port),
@@ -2199,6 +2217,49 @@ mod tests {
             domain_strategy: "AsIs".into(),
             ipv6_enabled: false,
             tun_ready: true,
+        }
+    }
+
+    #[cfg(feature = "psiphon")]
+    #[test]
+    fn psiphon_profile_round_trips_through_the_daemon_configuration() {
+        use base64::Engine as _;
+
+        let mut form = crate::manual_profile::ManualProfileForm::new();
+        form.protocol_idx = crate::manual_profile::PROTOCOLS
+            .iter()
+            .position(|protocol| *protocol == "psiphon")
+            .unwrap();
+        form.psiphon_server_list_url = "https://servers.example.test/list".into();
+        form.psiphon_signature_key = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
+        let saved = form.to_json().unwrap();
+        let shared = crate::sharelink::share_uri(&saved, "Test profile").unwrap();
+        let (_, payload) = shared.uri.split_once("://").unwrap();
+        let imported = format!("PSIPHON://{payload}");
+        let options = EngineOptions {
+            socks_port: 18741,
+            http_port: 18742,
+            ..EngineOptions::default()
+        };
+
+        for raw in [saved, imported] {
+            let runnable = prepare_runnable_config_with(&raw, &options).unwrap();
+            let json: serde_json::Value = serde_json::from_str(&runnable).unwrap();
+            assert_eq!(inbound_named(&json, "socks")["port"], options.socks_port);
+            assert_eq!(inbound_named(&json, "http")["port"], options.http_port);
+            assert_eq!(inbound_named(&json, "socks")["listen"], "127.0.0.1");
+            let (_, config, _) = zero_config::parse_config_array(&runnable)
+                .unwrap()
+                .remove(0);
+            let zero_config::OutboundProtocol::Psiphon(settings) = &config.outbounds[0].protocol
+            else {
+                panic!("daemon did not retain the native Psiphon outbound");
+            };
+            assert_eq!(
+                settings.remote_server_list_urls[0].as_ref(),
+                form.psiphon_server_list_url.as_str()
+            );
+            assert!(validate_profile(&raw, &options).is_ok());
         }
     }
 

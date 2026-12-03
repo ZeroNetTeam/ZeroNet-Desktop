@@ -7,7 +7,7 @@
 //! and nothing registered before it can be clicked at all.
 
 use crate::interaction::ComponentId;
-use crate::manual_profile::{FLOWS, PROTOCOLS, SECURITIES, TRANSPORTS};
+use crate::manual_profile::{FLOWS, SECURITIES, TRANSPORTS};
 use crate::modal::ModalState;
 use crate::qr::RenderedQr;
 use crate::ui::{centered_rect, truncate, UiRenderer};
@@ -38,7 +38,7 @@ impl UiRenderer<'_> {
             ModalState::NumberEdit { .. } => (centered_rect(52, 34, area), "NUMBER"),
             ModalState::AshesWarning { .. } => (centered_rect(58, 30, area), "WARNING"),
             ModalState::QuitConfirmation { .. } => (centered_rect(60, 28, area), "QUIT"),
-            ModalState::ManualProfile { .. } => (centered_rect(78, 84, area), "FORM"),
+            ModalState::ManualProfile { .. } => (centered_rect(78, 96, area), "FORM"),
             ModalState::Confirm { .. } => (centered_rect(62, 32, area), "CONFIRM"),
             ModalState::ShareConfig { code, .. } => (
                 share_dialog_rect(area, code.width_cells as u16, code.height_cells as u16),
@@ -1669,39 +1669,82 @@ impl UiRenderer<'_> {
             .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
             .split(chunks[0]);
 
-        let field_rows = |area: Rect| -> Vec<Rect> {
+        let psiphon = form.protocol() == "psiphon";
+        let rows = if psiphon { 4 } else { 7 };
+        let row_height = if usize::from(chunks[0].height) >= rows * 2 {
+            2
+        } else {
+            1
+        };
+        let constraints = [Constraint::Length(row_height); 7];
+        let field_rows = |area: Rect| {
             Layout::default()
                 .direction(Direction::Vertical)
-                .constraints([Constraint::Length(2); 6])
+                .constraints(constraints[..rows].iter().copied())
                 .split(area)
-                .to_vec()
         };
         let left = field_rows(cols[0]);
         let right = field_rows(cols[1]);
 
+        let proto = form.protocol().to_uppercase();
         let port = form.port.to_string();
-        let proto = PROTOCOLS[form.protocol_idx % PROTOCOLS.len()].to_uppercase();
         let sec = SECURITIES[form.security_idx % SECURITIES.len()].to_uppercase();
         let flow = FLOWS[form.flow_idx % FLOWS.len()].to_uppercase();
         let transport = TRANSPORTS[form.transport_idx % TRANSPORTS.len()].to_uppercase();
-        let uuid = truncate(&form.uuid_or_password, 16);
-        let pbk = truncate(&form.pbk, 16);
-
-        let fields: [(usize, &str, &str, Rect); 12] = [
+        let configured = |value: &str| if value.is_empty() { "" } else { "configured" };
+        let mut fields = vec![
             (0, "Remark", form.remark.as_str(), left[0]),
-            (1, "Protocol", proto.as_str(), left[1]),
-            (2, "Server Host", form.address.as_str(), left[2]),
-            (3, "Server Port", port.as_str(), left[3]),
-            (4, "UUID / Pass", uuid.as_str(), left[4]),
-            (5, "Security", sec.as_str(), left[5]),
-            (6, "SNI / Host", form.sni.as_str(), right[0]),
-            (7, "Reality PBK", pbk.as_str(), right[1]),
-            (8, "Reality SID", form.sid.as_str(), right[2]),
-            (9, "TCP Flow", flow.as_str(), right[3]),
-            (10, "Transport", transport.as_str(), right[4]),
-            (11, "WS Path", form.ws_path.as_str(), right[5]),
+            (1, "Protocol", proto.as_str(), right[0]),
         ];
-
+        if psiphon {
+            fields.extend([
+                (
+                    13,
+                    "Entries JSON",
+                    configured(&form.psiphon_server_entries),
+                    left[1],
+                ),
+                (
+                    14,
+                    "Server List",
+                    configured(&form.psiphon_server_list_url),
+                    right[1],
+                ),
+                (
+                    15,
+                    "Signature Key",
+                    form.psiphon_signature_key.as_str(),
+                    left[2],
+                ),
+                (
+                    16,
+                    "Egress Region",
+                    form.psiphon_egress_region.as_str(),
+                    right[2],
+                ),
+                (
+                    17,
+                    "Upstream",
+                    configured(&form.psiphon_upstream_proxy_url),
+                    left[3],
+                ),
+            ]);
+        } else {
+            fields[1].3 = left[1];
+            fields.extend([
+                (2, "Server Host", form.address.as_str(), left[2]),
+                (3, "Server Port", port.as_str(), left[3]),
+                (4, "UUID / Pass", form.uuid_or_password.as_str(), left[4]),
+                (5, "Security", sec.as_str(), left[5]),
+                (6, "SNI / Host", form.sni.as_str(), right[0]),
+                (7, "Reality PBK", form.pbk.as_str(), right[1]),
+                (8, "Reality SID", form.sid.as_str(), right[2]),
+                (9, "TCP Flow", flow.as_str(), right[3]),
+                (10, "Transport", transport.as_str(), right[4]),
+                (11, "WS Path", form.ws_path.as_str(), right[5]),
+                (12, "Carrier Link", configured(&form.carrier_link), left[6]),
+            ]);
+        }
         for (idx, label, value, rect) in fields {
             self.interaction
                 .register_hit_box(ComponentId::ManualField(idx), rect);

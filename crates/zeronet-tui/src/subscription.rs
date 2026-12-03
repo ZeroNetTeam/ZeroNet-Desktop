@@ -73,7 +73,7 @@ pub fn parse_feed(body: &str) -> FeedContents {
                 if !seen.insert(link.link.clone()) {
                     continue;
                 }
-                let protocol = link.outbound.protocol.name().to_string();
+                let protocol = crate::sharelink::profile_protocol(&link).to_string();
                 let (address, port) = endpoint_of(&link.outbound.protocol);
                 let remark = if link.remark.trim().is_empty() {
                     format!("{}-{address}", protocol.to_uppercase())
@@ -107,6 +107,7 @@ fn endpoint_of(protocol: &zero_config::OutboundProtocol) -> (String, u16) {
         zero_config::OutboundProtocol::AnyTls(a) => (a.address.to_string(), a.port),
         zero_config::OutboundProtocol::Socks(k) => (k.address.to_string(), k.port),
         zero_config::OutboundProtocol::Tide(t) => (t.address.to_string(), t.port),
+        zero_config::OutboundProtocol::Psiphon(_) => ("Psiphon".into(), 0),
         // A MasterDNS server is named by its tunnel domain; queries go out on port 53.
         zero_config::OutboundProtocol::MasterDns(m) => (m.domain.to_string(), 53),
         _ => ("proxy".into(), 443),
@@ -446,6 +447,38 @@ mod tests {
         assert_eq!(feed.profiles[0].port, 443);
         // The original link is kept so the profile can be re-shared.
         assert!(feed.profiles[0].link.starts_with("vless://"));
+    }
+
+    #[test]
+    fn a_feed_keeps_a_psiphon_profile_and_a_chain_as_distinct_single_nodes() {
+        use base64::Engine as _;
+        let psiphon = serde_json::json!({
+            "outbounds": [{"tag": "proxy", "protocol": "psiphon", "settings": {
+                "serverEntrySignaturePublicKey": base64::engine::general_purpose::STANDARD.encode([7u8; 32]),
+                "remoteServerListUrls": ["https://servers.example.test/list"]
+            }}]
+        });
+        let standalone = crate::sharelink::share_uri(&psiphon.to_string(), "Native").unwrap();
+        let chained = serde_json::json!({
+            "outbounds": [{
+                "tag": "proxy", "link": VLESS,
+                "streamSettings": {"sockopt": {"dialerProxy": "carrier"}}
+            }, {"tag": "carrier", "link": standalone.uri}]
+        });
+        let chain = crate::sharelink::share_uri(&chained.to_string(), "Chained").unwrap();
+        let feed = parse_feed(&format!("{}\n{}", standalone.uri, chain.uri));
+        assert_eq!(feed.skipped, 0);
+        assert_eq!(feed.profiles.len(), 2);
+        assert_eq!(feed.profiles[0].protocol, "psiphon");
+        assert_eq!(feed.profiles[0].port, 0);
+        assert_eq!(feed.profiles[1].protocol, "chain");
+        assert_eq!(feed.profiles[1].link, chain.uri);
+        assert_eq!(
+            crate::sharelink::profile_outbounds(&feed.profiles[1].link)
+                .unwrap()
+                .len(),
+            2
+        );
     }
 
     #[test]

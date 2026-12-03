@@ -47,7 +47,7 @@ pub enum ModalState {
         created_tick: u64,
     },
     ManualProfile {
-        form: ManualProfileForm,
+        form: Box<ManualProfileForm>,
         editing_text: bool,
         input_buffer: String,
         created_tick: u64,
@@ -377,7 +377,7 @@ mod tests {
 
         form.focused_field = 0; // Remark, a text field
         let modal = ModalState::ManualProfile {
-            form: form.clone(),
+            form: Box::new(form.clone()),
             editing_text: true,
             input_buffer: String::new(),
             created_tick: 0,
@@ -386,7 +386,7 @@ mod tests {
 
         form.focused_field = 1; // Protocol, a cycler
         let modal = ModalState::ManualProfile {
-            form,
+            form: Box::new(form),
             editing_text: false,
             input_buffer: String::new(),
             created_tick: 0,

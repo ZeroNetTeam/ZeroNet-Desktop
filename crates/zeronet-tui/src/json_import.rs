@@ -76,11 +76,16 @@ fn profile_of(config: &serde_json::Value) -> Result<JsonProfile, String> {
         .or_else(|| parsed.outbounds.first())
         .ok_or_else(|| "the config has no outbound".to_string())?;
     let protocol = proxy.protocol.name().to_string();
-    let (address, port) = proxy
-        .endpoint()
-        .map_or(("proxy".to_string(), 443), |(address, port)| {
-            (address.host_string(), port)
-        });
+    let (address, port) = proxy.endpoint().map_or_else(
+        || {
+            if matches!(&proxy.protocol, zero_config::OutboundProtocol::Psiphon(_)) {
+                ("Psiphon".to_string(), 0)
+            } else {
+                ("proxy".to_string(), 443)
+            }
+        },
+        |(address, port)| (address.host_string(), port),
+    );
     let named = ["remarks", "remark", "ps", "name"].iter().find_map(|key| {
         config
             .get(*key)

@@ -2605,7 +2605,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
- "windows-core 0.58.0",
+ "windows-core 0.62.2",
 ]
 
 [[package]]
@@ -3309,7 +3309,7 @@ dependencies = [
 [[package]]
 name = "netstack-smoltcp"
 version = "0.2.4"
-source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#78de30bf3c4fb74821be8122c62835aa6872cd01"
+source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#cc9f3763a20e4b166ccf350ccc25d30680e4bc8b"
 dependencies = [
  "etherparse",
  "futures",
@@ -4743,7 +4743,7 @@ dependencies = [
 [[package]]
 name = "rustls"
 version = "0.23.40"
-source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#78de30bf3c4fb74821be8122c62835aa6872cd01"
+source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#cc9f3763a20e4b166ccf350ccc25d30680e4bc8b"
 dependencies = [
  "aws-lc-rs",
  "log",
@@ -7913,7 +7913,7 @@ dependencies = [
 [[package]]
 name = "zero-config"
 version = "0.1.0"
-source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#78de30bf3c4fb74821be8122c62835aa6872cd01"
+source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#cc9f3763a20e4b166ccf350ccc25d30680e4bc8b"
 dependencies = [
  "base64 0.22.1",
  "percent-encoding",
@@ -7931,7 +7931,7 @@ dependencies = [
 [[package]]
 name = "zero-core"
 version = "0.1.0"
-source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#78de30bf3c4fb74821be8122c62835aa6872cd01"
+source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#cc9f3763a20e4b166ccf350ccc25d30680e4bc8b"
 dependencies = [
  "bytes",
  "libc",
@@ -7944,7 +7944,7 @@ dependencies = [
 [[package]]
 name = "zero-discovery"
 version = "0.1.0"
-source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#78de30bf3c4fb74821be8122c62835aa6872cd01"
+source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#cc9f3763a20e4b166ccf350ccc25d30680e4bc8b"
 dependencies = [
  "aes-gcm 0.10.3",
  "base64 0.22.1",
@@ -7980,7 +7980,7 @@ dependencies = [
 [[package]]
 name = "zero-dns"
 version = "0.1.0"
-source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#78de30bf3c4fb74821be8122c62835aa6872cd01"
+source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#cc9f3763a20e4b166ccf350ccc25d30680e4bc8b"
 dependencies = [
  "bytes",
  "h2",
@@ -8007,7 +8007,7 @@ dependencies = [
 [[package]]
 name = "zero-evasion"
 version = "0.1.0"
-source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#78de30bf3c4fb74821be8122c62835aa6872cd01"
+source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#cc9f3763a20e4b166ccf350ccc25d30680e4bc8b"
 dependencies = [
  "bytes",
  "libc",
@@ -8019,7 +8019,7 @@ dependencies = [
 [[package]]
 name = "zero-masterdns"
 version = "0.1.0"
-source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#78de30bf3c4fb74821be8122c62835aa6872cd01"
+source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#cc9f3763a20e4b166ccf350ccc25d30680e4bc8b"
 dependencies = [
  "bytes",
  "flate2",
@@ -8036,7 +8036,7 @@ dependencies = [
 [[package]]
 name = "zero-net"
 version = "0.1.0"
-source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#78de30bf3c4fb74821be8122c62835aa6872cd01"
+source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#cc9f3763a20e4b166ccf350ccc25d30680e4bc8b"
 dependencies = [
  "flate2",
  "futures",
@@ -8057,7 +8057,7 @@ dependencies = [
 [[package]]
 name = "zero-observatory"
 version = "0.1.0"
-source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#78de30bf3c4fb74821be8122c62835aa6872cd01"
+source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#cc9f3763a20e4b166ccf350ccc25d30680e4bc8b"
 dependencies = [
  "sha2 0.10.9",
  "zero-core",
@@ -8066,7 +8066,7 @@ dependencies = [
 [[package]]
 name = "zero-protocol"
 version = "0.1.0"
-source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#78de30bf3c4fb74821be8122c62835aa6872cd01"
+source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#cc9f3763a20e4b166ccf350ccc25d30680e4bc8b"
 dependencies = [
  "aes 0.8.4",
  "aes-gcm 0.10.3",
@@ -8098,7 +8098,7 @@ dependencies = [
 [[package]]
 name = "zero-provision"
 version = "0.1.0"
-source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#78de30bf3c4fb74821be8122c62835aa6872cd01"
+source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#cc9f3763a20e4b166ccf350ccc25d30680e4bc8b"
 dependencies = [
  "base64 0.22.1",
  "hex",
@@ -8120,9 +8120,43 @@ dependencies = [
 ]
 
 [[package]]
+name = "zero-psiphon"
+version = "0.1.0"
+source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#cc9f3763a20e4b166ccf350ccc25d30680e4bc8b"
+dependencies = [
+ "base64 0.22.1",
+ "bytes",
+ "ed25519-dalek 2.2.0",
+ "futures",
+ "hex",
+ "hkdf 0.12.4",
+ "hmac 0.12.1",
+ "percent-encoding",
+ "poly1305 0.9.1",
+ "rand 0.8.8",
+ "russh",
+ "rustls",
+ "salsa20",
+ "serde",
+ "serde_json",
+ "sha1 0.10.7",
+ "sha2 0.10.9",
+ "thiserror 2.0.20",
+ "tokio",
+ "tokio-rustls",
+ "tracing",
+ "universal-hash 0.5.1",
+ "url",
+ "x25519-dalek",
+ "zero-core",
+ "zero-net",
+ "zero-protocol",
+]
+
+[[package]]
 name = "zero-router"
 version = "0.1.0"
-source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#78de30bf3c4fb74821be8122c62835aa6872cd01"
+source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#cc9f3763a20e4b166ccf350ccc25d30680e4bc8b"
 dependencies = [
  "aho-corasick",
  "ipnet",
@@ -8138,7 +8172,7 @@ dependencies = [
 [[package]]
 name = "zero-runtime"
 version = "0.1.0"
-source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#78de30bf3c4fb74821be8122c62835aa6872cd01"
+source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#cc9f3763a20e4b166ccf350ccc25d30680e4bc8b"
 dependencies = [
  "aes 0.8.4",
  "aes-gcm 0.10.3",
@@ -8168,6 +8202,7 @@ dependencies = [
  "zero-net",
  "zero-observatory",
  "zero-protocol",
+ "zero-psiphon",
  "zero-router",
  "zero-security",
  "zero-tor",
@@ -8178,7 +8213,7 @@ dependencies = [
 [[package]]
 name = "zero-scanner"
 version = "0.1.0"
-source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#78de30bf3c4fb74821be8122c62835aa6872cd01"
+source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#cc9f3763a20e4b166ccf350ccc25d30680e4bc8b"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -8210,7 +8245,7 @@ dependencies = [
 [[package]]
 name = "zero-security"
 version = "0.1.0"
-source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#78de30bf3c4fb74821be8122c62835aa6872cd01"
+source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#cc9f3763a20e4b166ccf350ccc25d30680e4bc8b"
 dependencies = [
  "aes-gcm 0.10.3",
  "base64 0.22.1",
@@ -8243,7 +8278,7 @@ dependencies = [
 [[package]]
 name = "zero-tor"
 version = "0.1.0"
-source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#78de30bf3c4fb74821be8122c62835aa6872cd01"
+source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#cc9f3763a20e4b166ccf350ccc25d30680e4bc8b"
 dependencies = [
  "arti-client",
  "async-trait",
@@ -8259,7 +8294,7 @@ dependencies = [
 [[package]]
 name = "zero-transport"
 version = "0.1.0"
-source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#78de30bf3c4fb74821be8122c62835aa6872cd01"
+source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#cc9f3763a20e4b166ccf350ccc25d30680e4bc8b"
 dependencies = [
  "base64 0.22.1",
  "blake2 0.10.6",
@@ -8290,7 +8325,7 @@ dependencies = [
 [[package]]
 name = "zero-tun"
 version = "0.1.0"
-source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#78de30bf3c4fb74821be8122c62835aa6872cd01"
+source = "git+https://github.com/ZeroNetTeam/Zray-Core?branch=main#cc9f3763a20e4b166ccf350ccc25d30680e4bc8b"
 dependencies = [
  "futures",
  "libc",

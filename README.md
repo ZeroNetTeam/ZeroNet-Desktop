@@ -42,6 +42,8 @@
 2. روی دکمه‌ی اتصال کلیک کنید. همه‌چیز با موس کار می‌کند، مثل یک برنامه‌ی معمولی.
 3. در تنظیمات، **System Proxy** را روی **SET SYSTEM** بگذارید (یا آن‌قدر **Ctrl+P** بزنید تا SET SYSTEM شود) تا بقیه‌ی برنامه‌ها هم از آن استفاده کنند.
 
+**سایفون:** ساخت‌های رسمی زیرونت از کلاینت داخلی سایفون پشتیبانی می‌کنند. لینک `psiphon://` را وارد کنید یا در فرم افزودن دستی، پروتکل Psiphon را انتخاب کنید و ورودی‌های امضاشده یا نشانی فهرست سرورها و کلید عمومی امضا را وارد کنید. لینک اشتراک‌گذاری ممکن است شامل اطلاعات ورود پراکسی باشد؛ فقط آن را با افراد مورد اعتماد به اشتراک بگذارید.
+
 **اکانت رایگان WARP:** توی زیرونت کلید **W** را بزنید تا یک اکانت WARP از کلودفلر بگیرید. کلیدها روی دستگاه خودتان ساخته می‌شوند و فقط نیمه‌ی عمومی‌شان فرستاده می‌شود. هر سه راه (WireGuard و MASQUE روی HTTP/2 و روی HTTP/3) را با هم امتحان می‌کند و اولی را نگه می‌دارد که واقعاً ترافیک رد کند، و یادش می‌ماند کدام روی شبکه‌ی شما کار کرد. اولین بار که وصل می‌شوید، زیرونت می‌پرسد اجازه دارید از کلودفلر استفاده کند یا نه، و جواب شما یادش می‌ماند (از تنظیمات، بخش **Cloudflare WARP**) و عوض می‌شود. اگر API کلودفلر جایی که هستید فیلتر باشد، خودش اول یک سرور بالا می‌آورد، از راه آن اکانت را می‌سازد، آن سرور را رها می‌کند و بعد اکانت را با ترتیب WARP که انتخاب کرده‌اید وصل می‌کند. با **W** می‌توانید هر وقت خواستید دستی هم این کار را بکنید.
 
 **برنامه‌های دیگر:**
@@ -97,6 +99,12 @@ other one.
 2. Click connect.
 3. In Settings, set **System Proxy** to **SET SYSTEM** (or press **Ctrl+P**
    until it shows SET SYSTEM) so other apps use it too.
+
+**Psiphon:** Official desktop builds include the native client. Paste a
+`psiphon://` profile, or select Psiphon in the manual form and provide signed
+server entries or a server-list URL together with the signature public key.
+Share profiles only with people you trust: the links can contain upstream
+proxy credentials.
 
 **Free WARP account:** press **W** in ZeroNet to get a Cloudflare WARP account. The keys are made on your device and only the public halves are sent. It tries all three ways (WireGuard, MASQUE over HTTP/2 and over HTTP/3) at once and keeps the first one that really carries traffic, and remembers which one worked on your network. The first time you connect, ZeroNet asks whether it may use Cloudflare and remembers the answer (change it under Settings, Cloudflare WARP). If Cloudflare's API is filtered where you are, it brings a server up itself, makes the account through that tunnel, lets the server go again and then connects the account in the WARP order you picked. Press **W** to do it by hand at any time.
 

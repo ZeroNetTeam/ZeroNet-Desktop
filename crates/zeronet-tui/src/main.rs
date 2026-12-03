@@ -2141,14 +2141,11 @@ impl<'a> App<'a> {
                 EditAction::Backspace => backspace_form_field(form),
                 EditAction::ClearLine => clear_form_field(form),
                 EditAction::NextField => {
-                    form.focused_field =
-                        (form.focused_field + 1) % ManualProfileForm::field_count();
+                    form.move_focus(true);
                     input_buffer.clear();
                 }
                 EditAction::PrevField => {
-                    form.focused_field = (form.focused_field + ManualProfileForm::field_count()
-                        - 1)
-                        % ManualProfileForm::field_count();
+                    form.move_focus(false);
                     input_buffer.clear();
                 }
                 EditAction::Paste => match self.clipboard.paste() {
@@ -2341,14 +2338,11 @@ impl<'a> App<'a> {
                 form, input_buffer, ..
             } => match key.code {
                 KeyCode::Tab => {
-                    form.focused_field =
-                        (form.focused_field + 1) % ManualProfileForm::field_count();
+                    form.move_focus(true);
                     input_buffer.clear();
                 }
                 KeyCode::BackTab => {
-                    form.focused_field = (form.focused_field + ManualProfileForm::field_count()
-                        - 1)
-                        % ManualProfileForm::field_count();
+                    form.move_focus(false);
                     input_buffer.clear();
                 }
                 KeyCode::Char(' ')
@@ -2694,7 +2688,7 @@ impl<'a> App<'a> {
             // ---- profiles
             Command::NewProfile => {
                 self.modal_state = ModalState::ManualProfile {
-                    form: ManualProfileForm::new(),
+                    form: Box::default(),
                     editing_text: false,
                     input_buffer: String::new(),
                     created_tick: self.effects.current_tick(),
@@ -3992,8 +3986,12 @@ impl App<'_> {
         match form.to_json() {
             Ok(json) => {
                 let remark = form.remark.clone();
-                let proto = PROTOCOLS[form.protocol_idx % PROTOCOLS.len()].to_string();
-                let (addr, port) = (form.address.clone(), form.port);
+                let proto = form.protocol().to_string();
+                let (addr, port) = if proto == "psiphon" {
+                    ("Psiphon".to_string(), 0)
+                } else {
+                    (form.address.clone(), form.port)
+                };
 
                 let id = self
                     .db
@@ -4401,9 +4399,11 @@ impl App<'_> {
         &self,
         link: &zero_config::ShareLink,
     ) -> Result<(String, String, String, String, u16)> {
-        let proto_name = link.outbound.protocol.name().to_string();
+        let proto_name = zeronet_tui::sharelink::profile_protocol(link).to_string();
+        let outbounds =
+            zeronet_tui::sharelink::profile_outbounds(&link.link).map_err(anyhow::Error::msg)?;
         let preset = zero_config::IranPreset {
-            outbounds: zero_config::presets::outbounds_from_links([link.link.as_str()]),
+            outbounds,
             socks_port: self.settings.socks_port,
             http_port: Some(self.settings.http_port),
             remote_dns: zero_config::RemoteDns::parse(&self.settings.remote_dns)
@@ -4635,7 +4635,7 @@ impl App<'_> {
             ),
             ComponentId::AddManualConfigButton => {
                 self.modal_state = ModalState::ManualProfile {
-                    form: ManualProfileForm::new(),
+                    form: Box::default(),
                     editing_text: false,
                     input_buffer: String::new(),
                     created_tick: self.effects.current_tick(),
@@ -5649,6 +5649,7 @@ fn endpoint_of(protocol: &zero_config::OutboundProtocol) -> (String, u16) {
         zero_config::OutboundProtocol::Trojan(t) => (t.address.to_string(), t.port),
         zero_config::OutboundProtocol::Shadowsocks(s) => (s.address.to_string(), s.port),
         zero_config::OutboundProtocol::Vmess(m) => (m.address.to_string(), m.port),
+        zero_config::OutboundProtocol::Psiphon(_) => ("Psiphon".into(), 0),
         zero_config::OutboundProtocol::Tide(t) => (t.address.to_string(), t.port),
         // A MasterDNS server is named by its tunnel domain; queries go out on port 53.
         zero_config::OutboundProtocol::MasterDns(m) => (m.domain.to_string(), 53),
@@ -5848,6 +5849,12 @@ fn clear_form_field(form: &mut ManualProfileForm) {
         7 => form.pbk.clear(),
         8 => form.sid.clear(),
         11 => form.ws_path.clear(),
+        12 => form.carrier_link.clear(),
+        13 => form.psiphon_server_entries.clear(),
+        14 => form.psiphon_server_list_url.clear(),
+        15 => form.psiphon_signature_key.clear(),
+        16 => form.psiphon_egress_region.clear(),
+        17 => form.psiphon_upstream_proxy_url.clear(),
         _ => {}
     }
 }
@@ -5876,6 +5883,24 @@ fn backspace_form_field(form: &mut ManualProfileForm) {
         11 => {
             form.ws_path.pop();
         }
+        12 => {
+            form.carrier_link.pop();
+        }
+        13 => {
+            form.psiphon_server_entries.pop();
+        }
+        14 => {
+            form.psiphon_server_list_url.pop();
+        }
+        15 => {
+            form.psiphon_signature_key.pop();
+        }
+        16 => {
+            form.psiphon_egress_region.pop();
+        }
+        17 => {
+            form.psiphon_upstream_proxy_url.pop();
+        }
         _ => {}
     }
 }
@@ -5894,6 +5919,12 @@ fn push_form_field(form: &mut ManualProfileForm, c: char) {
         7 => form.pbk.push(c),
         8 => form.sid.push(c),
         11 => form.ws_path.push(c),
+        12 => form.carrier_link.push(c),
+        13 => form.psiphon_server_entries.push(c),
+        14 => form.psiphon_server_list_url.push(c),
+        15 => form.psiphon_signature_key.push(c),
+        16 => form.psiphon_egress_region.push(c),
+        17 => form.psiphon_upstream_proxy_url.push(c),
         _ => {}
     }
 }

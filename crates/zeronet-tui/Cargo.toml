@@ -14,6 +14,9 @@ name = "zeronet_tui"
 path = "src/lib.rs"
 
 [features]
+# Packaged desktop builds support native Psiphon without an external client.
+default = ["psiphon"]
+psiphon = ["zero-runtime/psiphon"]
 # Build in the Tor client (Arti). Off by default; see zero-runtime's `tor`.
 tor = ["zero-runtime/tor"]
 

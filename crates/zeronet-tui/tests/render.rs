@@ -589,7 +589,7 @@ fn rendering_survives_extreme_terminal_sizes() {
         let mut h = Harness::new();
         h.active_tab = ActiveTab::Settings;
         h.modal_state = ModalState::ManualProfile {
-            form: zeronet_tui::manual_profile::ManualProfileForm::new(),
+            form: Box::default(),
             editing_text: false,
             input_buffer: String::new(),
             created_tick: 0,
@@ -1349,7 +1349,7 @@ fn every_dialog_gets_a_close_button() {
         (
             "manual profile",
             ModalState::ManualProfile {
-                form: zeronet_tui::manual_profile::ManualProfileForm::new(),
+                form: Box::default(),
                 editing_text: false,
                 input_buffer: String::new(),
                 created_tick: 0,
@@ -1398,7 +1398,7 @@ fn only_dialogs_without_typed_input_dismiss_on_a_backdrop_click() {
     assert!(share_dialog("n").dismiss_on_backdrop());
     assert!(ModalState::QuitConfirmation { created_tick: 0 }.dismiss_on_backdrop());
     assert!(!ModalState::ManualProfile {
-        form: zeronet_tui::manual_profile::ManualProfileForm::new(),
+        form: Box::default(),
         editing_text: false,
         input_buffer: String::new(),
         created_tick: 0,
@@ -1489,7 +1489,7 @@ fn a_nudged_dialog_flashes_without_closing() {
 
     let mut h = Harness::new();
     h.modal_state = ModalState::ManualProfile {
-        form: zeronet_tui::manual_profile::ManualProfileForm::new(),
+        form: Box::default(),
         editing_text: false,
         input_buffer: String::new(),
         created_tick: 0,
@@ -1512,7 +1512,7 @@ fn a_nudged_dialog_flashes_without_closing() {
 fn the_manual_profile_shows_the_same_caret_as_other_text_fields() {
     let mut h = Harness::new();
     h.modal_state = ModalState::ManualProfile {
-        form: zeronet_tui::manual_profile::ManualProfileForm::new(),
+        form: Box::default(),
         // This is the state used by the real New Profile command.
         editing_text: false,
         input_buffer: String::new(),
@@ -1527,7 +1527,7 @@ fn the_manual_profile_shows_the_same_caret_as_other_text_fields() {
 
     // A stale scratch buffer must never replace the canonical form value.
     h.modal_state = ModalState::ManualProfile {
-        form: zeronet_tui::manual_profile::ManualProfileForm::new(),
+        form: Box::default(),
         editing_text: true,
         input_buffer: "stale value".into(),
         created_tick: 0,
@@ -1574,6 +1574,45 @@ fn the_manual_profile_shows_the_same_caret_as_other_text_fields() {
             "the caret must survive a narrow terminal at {width} columns without losing the value indicator: {remark:?}"
         );
     }
+}
+
+#[cfg(feature = "psiphon")]
+#[test]
+fn psiphon_manual_form_fits_the_minimum_window_without_exposing_secrets() {
+    use zeronet_tui::manual_profile::{ManualProfileForm, PROTOCOLS};
+    use zeronet_tui::ui::{MIN_HEIGHT, MIN_WIDTH};
+
+    let mut h = Harness::new();
+    let mut form = ManualProfileForm::new();
+    form.protocol_idx = PROTOCOLS.iter().position(|p| *p == "psiphon").unwrap();
+    form.psiphon_upstream_proxy_url = "socks5://secretuser:secretpassword@proxy.test:1080".into();
+    form.focused_field = 17;
+    h.modal_state = ModalState::ManualProfile {
+        form: Box::new(form),
+        editing_text: false,
+        input_buffer: String::new(),
+        created_tick: 0,
+    };
+
+    let frame = h.draw(MIN_WIDTH, MIN_HEIGHT);
+    for label in [
+        "Entries JSON",
+        "Server List",
+        "Signature Key",
+        "Egress Region",
+        "Upstream",
+    ] {
+        assert!(
+            frame.contains(label),
+            "missing {label:?}:
+{frame}"
+        );
+    }
+    assert!(!frame.contains("Server Host"), "{frame}");
+    assert!(!frame.contains("secret"), "{frame}");
+    assert!(frame
+        .lines()
+        .any(|line| line.contains("Upstream") && line.contains('█')));
 }
 
 #[test]
@@ -2230,7 +2269,7 @@ fn every_dialog() -> Vec<ModalState> {
             created_tick: 0,
         },
         ModalState::ManualProfile {
-            form: zeronet_tui::manual_profile::ManualProfileForm::new(),
+            form: Box::default(),
             editing_text: false,
             input_buffer: String::new(),
             created_tick: 0,

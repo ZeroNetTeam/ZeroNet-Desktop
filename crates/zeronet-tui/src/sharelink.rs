@@ -24,6 +24,44 @@ pub struct ShareUri {
     pub verbatim: bool,
 }
 
+/// The chain is one profile even when its exit is a different protocol.
+pub fn profile_protocol(link: &zero_config::ShareLink) -> &'static str {
+    if is_chain_link(&link.link) {
+        "chain"
+    } else {
+        link.outbound.protocol.name()
+    }
+}
+
+fn is_chain_link(link: &str) -> bool {
+    link.split_once("://")
+        .is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case("chain"))
+}
+
+/// Expand one imported profile link into the outbounds the desktop preset needs.
+///
+/// A chain URI carries two links but is one profile: the exit dials through its
+/// carrier, which must not become a second routing exit. Other links stay in
+/// the preset's usual single-link form.
+pub fn profile_outbounds(link: &str) -> Result<Vec<serde_json::Value>, String> {
+    let link = link.trim();
+    if is_chain_link(link) {
+        let chain = zero_config::share_link::parse_chain_profile(link)
+            .map_err(|error| error.to_string())?;
+        return Ok(vec![
+            serde_json::json!({
+                "tag": "proxy",
+                "link": chain.primary_link,
+                "streamSettings": {"sockopt": {"dialerProxy": "chain-carrier"}}
+            }),
+            serde_json::json!({"tag": "chain-carrier", "link": chain.carrier_link}),
+        ]);
+    }
+
+    zero_config::parse_link(link).map_err(|error| error.to_string())?;
+    Ok(zero_config::presets::outbounds_from_links([link]))
+}
+
 /// Build a share link for a stored profile.
 ///
 /// `raw_content` is the profile JSON as stored; `remark` becomes the URI
@@ -34,6 +72,51 @@ pub fn share_uri(raw_content: &str, remark: &str) -> Result<ShareUri, String> {
 
     let outbound = proxy_outbound(&value).ok_or("profile has no proxy outbound")?;
 
+    if let Some(carrier_tag) = outbound
+        .get("streamSettings")
+        .and_then(|stream| stream.get("sockopt"))
+        .and_then(|sockopt| sockopt.get("dialerProxy"))
+        .and_then(|tag| tag.as_str())
+    {
+        let carrier = value
+            .get("outbounds")
+            .and_then(|outbounds| outbounds.as_array())
+            .and_then(|outbounds| {
+                outbounds.iter().find(|candidate| {
+                    candidate.get("tag").and_then(|tag| tag.as_str()) == Some(carrier_tag)
+                })
+            })
+            .ok_or("profile's dialerProxy has no matching carrier outbound")?;
+        let link_for = |candidate: &serde_json::Value| -> Result<String, String> {
+            if let Some(link) = candidate.get("link").and_then(|link| link.as_str()) {
+                let link = link.trim();
+                if is_chain_link(link) {
+                    return Err("nested chain profiles cannot be shared".into());
+                }
+                return Ok(link.to_string());
+            }
+            synthesize(candidate, "")
+        };
+        let payload = serde_json::json!({
+            "primaryLink": link_for(outbound)?,
+            "carrierLink": link_for(carrier)?
+        });
+        let bytes = serde_json::to_vec(&payload)
+            .map_err(|error| format!("chain profile could not be encoded: {error}"))?;
+        if bytes.len() > 1024 * 1024 {
+            return Err("chain profile exceeds 1 MiB".into());
+        }
+        let encoded = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);
+        let name = if remark.trim().is_empty() {
+            String::new()
+        } else {
+            format!("#{}", percent_encode(remark))
+        };
+        return Ok(ShareUri {
+            uri: format!("chain://profile/{encoded}{name}"),
+            verbatim: false,
+        });
+    }
     // The imported original, when there is one, is always the better answer.
     if let Some(link) = outbound.get("link").and_then(|l| l.as_str()) {
         if !link.trim().is_empty() {
@@ -64,10 +147,29 @@ pub fn transport_label(raw_content: &str) -> Option<String> {
         .and_then(|s| s.get("security"))
         .and_then(|n| n.as_str())
         .filter(|s| !s.is_empty() && *s != "none");
-    let network = match outbound.get("protocol").and_then(|p| p.as_str()) {
-        Some("hysteria2" | "hysteria" | "tuic" | "juicity") => Some("quic"),
-        _ => network.or(Some("tcp")),
-    }?;
+    let protocol = outbound
+        .get("protocol")
+        .and_then(|p| p.as_str())
+        .or_else(|| {
+            outbound
+                .get("link")?
+                .as_str()?
+                .split_once("://")
+                .map(|(scheme, _)| scheme)
+        });
+    let network = if protocol.is_some_and(|name| {
+        name.eq_ignore_ascii_case("psiphon") || name.eq_ignore_ascii_case("aether")
+    }) {
+        "psiphon"
+    } else if protocol.is_some_and(|name| {
+        ["hysteria2", "hysteria", "hy2", "tuic", "juicity"]
+            .iter()
+            .any(|known| name.eq_ignore_ascii_case(known))
+    }) {
+        "quic"
+    } else {
+        network.unwrap_or("tcp")
+    };
     let network = match network {
         "splithttp" => "xhttp",
         "raw" => "tcp",
@@ -120,6 +222,23 @@ fn synthesize(outbound: &serde_json::Value, remark: &str) -> Result<String, Stri
         .ok_or("outbound has no protocol")?;
 
     match protocol {
+        "psiphon" => {
+            let settings = outbound
+                .get("settings")
+                .ok_or("Psiphon settings are missing")?;
+            let payload = serde_json::to_vec(settings)
+                .map_err(|error| format!("Psiphon settings could not be encoded: {error}"))?;
+            if payload.len() > 1024 * 1024 {
+                return Err("Psiphon settings exceed 1 MiB".into());
+            }
+            let encoded = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(payload);
+            let name = if remark.trim().is_empty() {
+                String::new()
+            } else {
+                format!("#{}", percent_encode(remark))
+            };
+            Ok(format!("psiphon://profile/{encoded}{name}"))
+        }
         "vless" => synth_vless(outbound, remark),
         "trojan" => synth_trojan(outbound, remark),
         "shadowsocks" => synth_shadowsocks(outbound, remark),
@@ -510,6 +629,8 @@ mod tests {
         let quic =
             r#"{"outbounds":[{"protocol":"hysteria2","streamSettings":{"security":"tls"}}]}"#;
         assert_eq!(transport_label(quic).as_deref(), Some("quic · tls"));
+        let psiphon = r#"{"outbounds":[{"tag":"proxy","link":"AETHER://profile/demo"}]}"#;
+        assert_eq!(transport_label(psiphon).as_deref(), Some("psiphon"));
         assert_eq!(transport_label("not json"), None);
     }
 
@@ -565,6 +686,124 @@ mod tests {
         assert!(share.uri.contains("sid=7963d08380d47375"));
         assert!(share.uri.contains("sni=www.googletagmanager.com"));
         assert!(share.uri.contains("flow=xtls-rprx-vision"));
+    }
+
+    #[test]
+    fn a_psiphon_profile_is_shared_as_a_native_signed_settings_link() {
+        use base64::Engine as _;
+
+        let settings = serde_json::json!({
+            "remoteServerListUrls": ["https://servers.example.test/list"],
+            "serverEntrySignaturePublicKey": base64::engine::general_purpose::STANDARD
+                .encode([7u8; 32])
+        });
+        let profile = serde_json::json!({
+            "outbounds": [{
+                "tag": "proxy",
+                "protocol": "psiphon",
+                "settings": settings
+            }]
+        })
+        .to_string();
+        let share = share_uri(&profile, "Psiphon Node").unwrap();
+
+        assert!(!share.verbatim);
+        assert!(share.uri.starts_with("psiphon://profile/"));
+        assert!(share.uri.ends_with("#Psiphon%20Node"));
+        let encoded = share
+            .uri
+            .strip_prefix("psiphon://profile/")
+            .unwrap()
+            .split_once('#')
+            .unwrap()
+            .0;
+        let decoded = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .decode(encoded)
+            .unwrap();
+        let shared_settings: serde_json::Value = serde_json::from_slice(&decoded).unwrap();
+        assert_eq!(
+            shared_settings["remoteServerListUrls"][0],
+            "https://servers.example.test/list"
+        );
+    }
+
+    #[test]
+    fn a_chained_profile_shares_both_its_exit_and_carrier() {
+        use base64::Engine as _;
+
+        let carrier_settings = serde_json::json!({
+            "remoteServerListUrls": ["https://servers.example.test/list"],
+            "serverEntrySignaturePublicKey": base64::engine::general_purpose::STANDARD
+                .encode([7u8; 32])
+        });
+        let carrier_payload = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .encode(serde_json::to_vec(&carrier_settings).unwrap());
+        let carrier = format!("psiphon://profile/{carrier_payload}");
+        let profile = serde_json::json!({
+            "outbounds": [{
+                "tag": "proxy",
+                "protocol": "trojan",
+                "settings": {"servers": [{
+                    "address": "exit.example.test",
+                    "port": 443,
+                    "password": "secret"
+                }]},
+                "streamSettings": {
+                    "network": "raw",
+                    "security": "tls",
+                    "tlsSettings": {"serverName": "exit.example.test"},
+                    "sockopt": {"dialerProxy": "chain-carrier"}
+                }
+            }, {
+                "tag": "chain-carrier",
+                "link": carrier
+            }]
+        })
+        .to_string();
+
+        let share = share_uri(&profile, "Chained profile").unwrap();
+        assert!(!share.verbatim);
+        assert!(share.uri.starts_with("chain://profile/"));
+        assert!(share.uri.ends_with("#Chained%20profile"));
+        let encoded = share
+            .uri
+            .strip_prefix("chain://profile/")
+            .unwrap()
+            .split_once('#')
+            .unwrap()
+            .0;
+        let decoded = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .decode(encoded)
+            .unwrap();
+        let payload: serde_json::Value = serde_json::from_slice(&decoded).unwrap();
+        assert!(payload["primaryLink"]
+            .as_str()
+            .unwrap()
+            .starts_with("trojan://"));
+        assert_eq!(payload["carrierLink"], carrier);
+        let outbounds = profile_outbounds(&share.uri).unwrap();
+        assert_eq!(outbounds.len(), 2);
+        assert_eq!(
+            outbounds[0]["streamSettings"]["sockopt"]["dialerProxy"],
+            "chain-carrier"
+        );
+        assert_eq!(outbounds[0]["link"], payload["primaryLink"]);
+        assert_eq!(outbounds[1]["link"], carrier);
+        let preset = zero_config::IranPreset {
+            outbounds,
+            manage_assets: false,
+            ..zero_config::IranPreset::default()
+        }
+        .build();
+        let (compiled, _) = zero_config::parse_config(&preset).unwrap();
+        assert_eq!(
+            compiled.outbounds[0].stream.sockopt.dialer_proxy.as_deref(),
+            Some("chain-carrier")
+        );
+        assert!(matches!(
+            compiled.outbounds[1].protocol,
+            zero_config::model::OutboundProtocol::Psiphon(_)
+        ));
     }
 
     #[test]
