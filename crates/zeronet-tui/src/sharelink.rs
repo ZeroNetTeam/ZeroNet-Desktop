@@ -24,6 +24,33 @@ pub struct ShareUri {
     pub verbatim: bool,
 }
 
+/// Expand one imported profile link into the outbounds the desktop preset needs.
+///
+/// A chain URI carries two links but is one profile: the exit dials through its
+/// carrier, which must not become a second routing exit. Other links stay in
+/// the preset's usual single-link form.
+pub fn profile_outbounds(link: &str) -> Result<Vec<serde_json::Value>, String> {
+    let link = link.trim();
+    if link
+        .split_once("://")
+        .is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case("chain"))
+    {
+        let chain =
+            zero_config::share_link::parse_chain_profile(link).map_err(|error| error.to_string())?;
+        return Ok(vec![
+            serde_json::json!({
+                "tag": "proxy",
+                "link": chain.primary_link,
+                "streamSettings": {"sockopt": {"dialerProxy": "chain-carrier"}}
+            }),
+            serde_json::json!({"tag": "chain-carrier", "link": chain.carrier_link}),
+        ]);
+    }
+
+    zero_config::parse_link(link).map_err(|error| error.to_string())?;
+    Ok(zero_config::presets::outbounds_from_links([link]))
+}
+
 /// Build a share link for a stored profile.
 ///
 /// `raw_content` is the profile JSON as stored; `remark` becomes the URI
@@ -34,6 +61,54 @@ pub fn share_uri(raw_content: &str, remark: &str) -> Result<ShareUri, String> {
 
     let outbound = proxy_outbound(&value).ok_or("profile has no proxy outbound")?;
 
+    if let Some(carrier_tag) = outbound
+        .get("streamSettings")
+        .and_then(|stream| stream.get("sockopt"))
+        .and_then(|sockopt| sockopt.get("dialerProxy"))
+        .and_then(|tag| tag.as_str())
+    {
+        let carrier = value
+            .get("outbounds")
+            .and_then(|outbounds| outbounds.as_array())
+            .and_then(|outbounds| {
+                outbounds
+                    .iter()
+                    .find(|candidate| candidate.get("tag").and_then(|tag| tag.as_str()) == Some(carrier_tag))
+            })
+            .ok_or("profile's dialerProxy has no matching carrier outbound")?;
+        let link_for = |candidate: &serde_json::Value| -> Result<String, String> {
+            if let Some(link) = candidate.get("link").and_then(|link| link.as_str()) {
+                let link = link.trim();
+                if link
+                    .split_once("://")
+                    .is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case("chain"))
+                {
+                    return Err("nested chain profiles cannot be shared".into());
+                }
+                return Ok(link.to_string());
+            }
+            synthesize(candidate, "")
+        };
+        let payload = serde_json::json!({
+            "primaryLink": link_for(outbound)?,
+            "carrierLink": link_for(carrier)?
+        });
+        let bytes = serde_json::to_vec(&payload)
+            .map_err(|error| format!("chain profile could not be encoded: {error}"))?;
+        if bytes.len() > 1024 * 1024 {
+            return Err("chain profile exceeds 1 MiB".into());
+        }
+        let encoded = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);
+        let name = if remark.trim().is_empty() {
+            String::new()
+        } else {
+            format!("#{}", percent_encode(remark))
+        };
+        return Ok(ShareUri {
+            uri: format!("chain://profile/{encoded}{name}"),
+            verbatim: false,
+        });
+    }
     // The imported original, when there is one, is always the better answer.
     if let Some(link) = outbound.get("link").and_then(|l| l.as_str()) {
         if !link.trim().is_empty() {
@@ -65,6 +140,7 @@ pub fn transport_label(raw_content: &str) -> Option<String> {
         .and_then(|n| n.as_str())
         .filter(|s| !s.is_empty() && *s != "none");
     let network = match outbound.get("protocol").and_then(|p| p.as_str()) {
+        Some("psiphon") => Some("psiphon"),
         Some("hysteria2" | "hysteria" | "tuic" | "juicity") => Some("quic"),
         _ => network.or(Some("tcp")),
     }?;
@@ -120,6 +196,21 @@ fn synthesize(outbound: &serde_json::Value, remark: &str) -> Result<String, Stri
         .ok_or("outbound has no protocol")?;
 
     match protocol {
+        "psiphon" => {
+            let settings = outbound.get("settings").ok_or("Psiphon settings are missing")?;
+            let payload = serde_json::to_vec(settings)
+                .map_err(|error| format!("Psiphon settings could not be encoded: {error}"))?;
+            if payload.len() > 1024 * 1024 {
+                return Err("Psiphon settings exceed 1 MiB".into());
+            }
+            let encoded = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(payload);
+            let name = if remark.trim().is_empty() {
+                String::new()
+            } else {
+                format!("#{}", percent_encode(remark))
+            };
+            Ok(format!("psiphon://profile/{encoded}{name}"))
+        }
         "vless" => synth_vless(outbound, remark),
         "trojan" => synth_trojan(outbound, remark),
         "shadowsocks" => synth_shadowsocks(outbound, remark),
@@ -462,7 +553,7 @@ pub fn create_private_dir(path: &std::path::Path) -> std::io::Result<()> {
 mod tests {
     use super::*;
 
-    const AMNEZIA_LINK: &str = "vless://245abd35-7efa-4bc8-85d4-a04f3798329f@155.117.13.26:443?encryption=none&flow=xtls-rprx-vision&security=reality&sni=www.googletagmanager.com&fp=chrome&pbk=F6PK1mARGsyeoVDKws76F0tNoIC1wd9sEG20c7yF2wY&sid=7963d08380d47375&type=tcp&headerType=none#AmneziaVPN";
+    const AMNEZIA_LINK: &str = "vless://a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d@203.0.113.42:443?encryption=none&flow=xtls-rprx-vision&security=reality&sni=www.googletagmanager.com&fp=chrome&pbk=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA&sid=0123456789abcdef&type=tcp&headerType=none#ExampleNode";
 
     /// A share link is a bearer credential, and the export directory is made
     /// next to the working directory the program was launched from — often
@@ -516,12 +607,12 @@ mod tests {
     #[test]
     fn an_imported_link_comes_back_verbatim() {
         let profile = imported_profile(AMNEZIA_LINK);
-        let share = share_uri(&profile, "AmneziaVPN").unwrap();
+        let share = share_uri(&profile, "ExampleNode").unwrap();
         assert!(share.verbatim);
-        assert!(share.uri.starts_with("vless://245abd35"));
+        assert!(share.uri.starts_with("vless://a1b2c3d4"));
         assert!(share
             .uri
-            .contains("pbk=F6PK1mARGsyeoVDKws76F0tNoIC1wd9sEG20c7yF2wY"));
+            .contains("pbk=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA"));
     }
 
     #[test]
@@ -530,7 +621,7 @@ mod tests {
         let share = share_uri(&profile, "My Node").unwrap();
         assert!(share.uri.ends_with("#My%20Node"), "got {}", share.uri);
         // Everything before the fragment is untouched.
-        assert!(share.uri.contains("sid=7963d08380d47375"));
+        assert!(share.uri.contains("sid=0123456789abcdef"));
     }
 
     #[test]
@@ -551,7 +642,7 @@ mod tests {
             );
         };
         assert_eq!(v.port, 443);
-        assert_eq!(v.address.to_string(), "155.117.13.26");
+        assert_eq!(v.address.to_string(), "203.0.113.42");
     }
 
     #[test]
@@ -561,10 +652,130 @@ mod tests {
         assert!(share.uri.contains("security=reality"));
         assert!(share
             .uri
-            .contains("pbk=F6PK1mARGsyeoVDKws76F0tNoIC1wd9sEG20c7yF2wY"));
-        assert!(share.uri.contains("sid=7963d08380d47375"));
+            .contains("pbk=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA"));
+        assert!(share.uri.contains("sid=0123456789abcdef"));
         assert!(share.uri.contains("sni=www.googletagmanager.com"));
         assert!(share.uri.contains("flow=xtls-rprx-vision"));
+    }
+
+    #[test]
+    fn a_psiphon_profile_is_shared_as_a_native_signed_settings_link() {
+        use base64::Engine as _;
+
+        let settings = serde_json::json!({
+            "remoteServerListUrls": ["https://servers.example.test/list"],
+            "serverEntrySignaturePublicKey": base64::engine::general_purpose::STANDARD
+                .encode([7u8; 32])
+        });
+        let profile = serde_json::json!({
+            "outbounds": [{
+                "tag": "proxy",
+                "protocol": "psiphon",
+                "settings": settings
+            }]
+        })
+        .to_string();
+        let share = share_uri(&profile, "Psiphon Node").unwrap();
+
+        assert!(!share.verbatim);
+        assert!(share.uri.starts_with("psiphon://profile/"));
+        assert!(share.uri.ends_with("#Psiphon%20Node"));
+        let encoded = share
+            .uri
+            .strip_prefix("psiphon://profile/")
+            .unwrap()
+            .split_once('#')
+            .unwrap()
+            .0;
+        let decoded = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .decode(encoded)
+            .unwrap();
+        let shared_settings: serde_json::Value = serde_json::from_slice(&decoded).unwrap();
+        assert_eq!(
+            shared_settings["remoteServerListUrls"][0],
+            "https://servers.example.test/list"
+        );
+    }
+
+    #[test]
+    fn a_chained_profile_shares_both_its_exit_and_carrier() {
+        use base64::Engine as _;
+
+        let carrier_settings = serde_json::json!({
+            "remoteServerListUrls": ["https://servers.example.test/list"],
+            "serverEntrySignaturePublicKey": base64::engine::general_purpose::STANDARD
+                .encode([7u8; 32])
+        });
+        let carrier_payload = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .encode(serde_json::to_vec(&carrier_settings).unwrap());
+        let carrier = format!("psiphon://profile/{carrier_payload}");
+        let profile = serde_json::json!({
+            "outbounds": [{
+                "tag": "proxy",
+                "protocol": "trojan",
+                "settings": {"servers": [{
+                    "address": "exit.example.test",
+                    "port": 443,
+                    "password": "secret"
+                }]},
+                "streamSettings": {
+                    "network": "raw",
+                    "security": "tls",
+                    "tlsSettings": {"serverName": "exit.example.test"},
+                    "sockopt": {"dialerProxy": "chain-carrier"}
+                }
+            }, {
+                "tag": "chain-carrier",
+                "link": carrier
+            }]
+        })
+        .to_string();
+
+        let share = share_uri(&profile, "Chained profile").unwrap();
+        assert!(!share.verbatim);
+        assert!(share.uri.starts_with("chain://profile/"));
+        assert!(share.uri.ends_with("#Chained%20profile"));
+        let encoded = share
+            .uri
+            .strip_prefix("chain://profile/")
+            .unwrap()
+            .split_once('#')
+            .unwrap()
+            .0;
+        let decoded = base64::engine::general_purpose::URL_SAFE_NO_PAD
+            .decode(encoded)
+            .unwrap();
+        let payload: serde_json::Value = serde_json::from_slice(&decoded).unwrap();
+        assert!(
+            payload["primaryLink"]
+                .as_str()
+                .unwrap()
+                .starts_with("trojan://")
+        );
+        assert_eq!(payload["carrierLink"], carrier);
+        let outbounds = profile_outbounds(&share.uri).unwrap();
+        assert_eq!(outbounds.len(), 2);
+        assert_eq!(
+            outbounds[0]["streamSettings"]["sockopt"]["dialerProxy"],
+            "chain-carrier"
+        );
+        assert_eq!(outbounds[0]["link"], payload["primaryLink"]);
+        assert_eq!(outbounds[1]["link"], carrier);
+        let preset = zero_config::IranPreset {
+            outbounds,
+            manage_assets: false,
+            ..zero_config::IranPreset::default()
+        }
+        .build();
+        let (compiled, _) = zero_config::parse_config(&preset).unwrap();
+        assert_eq!(
+            compiled.outbounds[0].stream.sockopt.dialer_proxy.as_deref(),
+            Some("chain-carrier")
+        );
+        assert!(matches!(
+            compiled.outbounds[1].protocol,
+            zero_config::model::OutboundProtocol::Psiphon(_)
+        ));
     }
 
     #[test]
@@ -625,7 +836,7 @@ mod tests {
                 "tag": "proxy",
                 "protocol": "vless",
                 "settings": {"address": "198.51.100.7", "port": 443,
-                    "id": "245abd35-7efa-4bc8-85d4-a04f3798329f",
+                    "id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
                     "encryption": "mlkem768x25519plus.native.0rtt.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"},
                 "streamSettings": {"network": "grpc", "security": "tls",
                     "tlsSettings": {"serverName": "h.example"},
@@ -683,7 +894,7 @@ mod tests {
                 "protocol": "vless",
                 "settings": {"vnext": [{
                     "address": "2606:4700::1111", "port": 443,
-                    "users": [{"id": "245abd35-7efa-4bc8-85d4-a04f3798329f"}]
+                    "users": [{"id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"}]
                 }]}
             }]
         })

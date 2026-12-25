@@ -247,7 +247,7 @@ fn sample_configs() -> Vec<ConfigRecord> {
         config(
             1,
             "AmneziaVPN (VLESS-Reality)",
-            "155.117.13.26",
+            "203.0.113.42",
             443,
             Some(48.0),
         ),
@@ -344,7 +344,7 @@ fn duplicate_profile_names_are_disambiguated_by_endpoint() {
         "second duplicate not labelled"
     );
     assert!(
-        !frame.contains("155.117.13.26"),
+        !frame.contains("203.0.113.42"),
         "a unique name should not be cluttered with its host"
     );
 }
@@ -782,7 +782,7 @@ fn help_modal_text_never_exits_outline_when_scrolling() {
     );
 }
 
-const SHARE_LINK: &str = "vless://245abd35-7efa-4bc8-85d4-a04f3798329f@155.117.13.26:443?encryption=none&security=reality&sni=example.com#Node";
+const SHARE_LINK: &str = "vless://a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d@203.0.113.42:443?encryption=none&security=reality&sni=example.com#Node";
 
 fn share_dialog(profile: &str) -> ModalState {
     let code = zeronet_tui::qr::render(SHARE_LINK, zeronet_tui::qr::QrStyle::HalfBlock).unwrap();
@@ -806,7 +806,7 @@ fn the_share_dialog_puts_the_code_beside_the_link() {
     assert!(frame.contains('█'), "no QR modules drawn");
     assert!(frame.contains("share link"), "the link panel is missing");
     assert!(
-        frame.contains("vless://245abd35"),
+        frame.contains("vless://a1b2c3d4"),
         "the link text is missing"
     );
     assert!(frame.contains("Copy link"));
@@ -1803,7 +1803,7 @@ fn a_long_notification_is_shown_in_full() {
 fn an_unbreakable_link_still_wraps() {
     use zeronet_tui::ui::wrap_width;
 
-    let link = "vless://245abd35-7efa-4bc8-85d4-a04f3798329f@155.117.13.26:443?encryption=none";
+    let link = "vless://a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d@203.0.113.42:443?encryption=none";
     let lines = wrap_width(link, 20);
     assert!(lines.len() > 1, "a long link was not wrapped");
     assert!(

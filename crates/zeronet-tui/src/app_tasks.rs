@@ -359,8 +359,15 @@ async fn fetch_and_build(url: String, socks_port: u16, http_port: u16) -> Result
         let mut rows = Vec::with_capacity(feed.profiles.len());
         let mut skipped = feed.skipped;
         for profile in &feed.profiles {
+            let outbounds = match zeronet_tui::sharelink::profile_outbounds(&profile.link) {
+                Ok(outbounds) => outbounds,
+                Err(_) => {
+                    skipped += 1;
+                    continue;
+                }
+            };
             let preset = zero_config::IranPreset {
-                outbounds: zero_config::presets::outbounds_from_links([profile.link.as_str()]),
+                outbounds,
                 socks_port,
                 http_port: Some(http_port),
                 manage_assets: false,

@@ -2142,13 +2142,12 @@ impl<'a> App<'a> {
                 EditAction::ClearLine => clear_form_field(form),
                 EditAction::NextField => {
                     form.focused_field =
-                        (form.focused_field + 1) % ManualProfileForm::field_count();
+                        (form.focused_field + 1) % form.field_count_for();
                     input_buffer.clear();
                 }
                 EditAction::PrevField => {
-                    form.focused_field = (form.focused_field + ManualProfileForm::field_count()
-                        - 1)
-                        % ManualProfileForm::field_count();
+                    form.focused_field = (form.focused_field + form.field_count_for() - 1)
+                        % form.field_count_for();
                     input_buffer.clear();
                 }
                 EditAction::Paste => match self.clipboard.paste() {
@@ -2342,13 +2341,12 @@ impl<'a> App<'a> {
             } => match key.code {
                 KeyCode::Tab => {
                     form.focused_field =
-                        (form.focused_field + 1) % ManualProfileForm::field_count();
+                        (form.focused_field + 1) % form.field_count_for();
                     input_buffer.clear();
                 }
                 KeyCode::BackTab => {
-                    form.focused_field = (form.focused_field + ManualProfileForm::field_count()
-                        - 1)
-                        % ManualProfileForm::field_count();
+                    form.focused_field = (form.focused_field + form.field_count_for() - 1)
+                        % form.field_count_for();
                     input_buffer.clear();
                 }
                 KeyCode::Char(' ')
@@ -3993,7 +3991,11 @@ impl App<'_> {
             Ok(json) => {
                 let remark = form.remark.clone();
                 let proto = PROTOCOLS[form.protocol_idx % PROTOCOLS.len()].to_string();
-                let (addr, port) = (form.address.clone(), form.port);
+                let (addr, port) = if proto == "psiphon" {
+                    ("Psiphon".to_string(), 0)
+                } else {
+                    (form.address.clone(), form.port)
+                };
 
                 let id = self
                     .db
@@ -4401,9 +4403,19 @@ impl App<'_> {
         &self,
         link: &zero_config::ShareLink,
     ) -> Result<(String, String, String, String, u16)> {
-        let proto_name = link.outbound.protocol.name().to_string();
+        let is_chain = link
+            .link
+            .split_once("://")
+            .is_some_and(|(scheme, _)| scheme.eq_ignore_ascii_case("chain"));
+        let proto_name = if is_chain {
+            "chain".to_string()
+        } else {
+            link.outbound.protocol.name().to_string()
+        };
+        let outbounds = zeronet_tui::sharelink::profile_outbounds(&link.link)
+            .map_err(anyhow::Error::msg)?;
         let preset = zero_config::IranPreset {
-            outbounds: zero_config::presets::outbounds_from_links([link.link.as_str()]),
+            outbounds,
             socks_port: self.settings.socks_port,
             http_port: Some(self.settings.http_port),
             remote_dns: zero_config::RemoteDns::parse(&self.settings.remote_dns)
@@ -5649,6 +5661,7 @@ fn endpoint_of(protocol: &zero_config::OutboundProtocol) -> (String, u16) {
         zero_config::OutboundProtocol::Trojan(t) => (t.address.to_string(), t.port),
         zero_config::OutboundProtocol::Shadowsocks(s) => (s.address.to_string(), s.port),
         zero_config::OutboundProtocol::Vmess(m) => (m.address.to_string(), m.port),
+        zero_config::OutboundProtocol::Psiphon(_) => ("Psiphon".into(), 0),
         zero_config::OutboundProtocol::Tide(t) => (t.address.to_string(), t.port),
         // A MasterDNS server is named by its tunnel domain; queries go out on port 53.
         zero_config::OutboundProtocol::MasterDns(m) => (m.domain.to_string(), 53),
@@ -5848,6 +5861,12 @@ fn clear_form_field(form: &mut ManualProfileForm) {
         7 => form.pbk.clear(),
         8 => form.sid.clear(),
         11 => form.ws_path.clear(),
+        12 => form.carrier_link.clear(),
+        13 => form.psiphon_server_entries.clear(),
+        14 => form.psiphon_server_list_url.clear(),
+        15 => form.psiphon_signature_key.clear(),
+        16 => form.psiphon_egress_region.clear(),
+        17 => form.psiphon_upstream_proxy_url.clear(),
         _ => {}
     }
 }
@@ -5876,6 +5895,24 @@ fn backspace_form_field(form: &mut ManualProfileForm) {
         11 => {
             form.ws_path.pop();
         }
+        12 => {
+            form.carrier_link.pop();
+        }
+        13 => {
+            form.psiphon_server_entries.pop();
+        }
+        14 => {
+            form.psiphon_server_list_url.pop();
+        }
+        15 => {
+            form.psiphon_signature_key.pop();
+        }
+        16 => {
+            form.psiphon_egress_region.pop();
+        }
+        17 => {
+            form.psiphon_upstream_proxy_url.pop();
+        }
         _ => {}
     }
 }
@@ -5894,12 +5931,18 @@ fn push_form_field(form: &mut ManualProfileForm, c: char) {
         7 => form.pbk.push(c),
         8 => form.sid.push(c),
         11 => form.ws_path.push(c),
+        12 => form.carrier_link.push(c),
+        13 => form.psiphon_server_entries.push(c),
+        14 => form.psiphon_server_list_url.push(c),
+        15 => form.psiphon_signature_key.push(c),
+        16 => form.psiphon_egress_region.push(c),
+        17 => form.psiphon_upstream_proxy_url.push(c),
         _ => {}
     }
 }
 
 fn seed_sample_configs(db: &Database) -> Result<()> {
-    let amnezia_link = "vless://245abd35-7efa-4bc8-85d4-a04f3798329f@155.117.13.26:443?encryption=none&flow=xtls-rprx-vision&security=reality&sni=www.googletagmanager.com&fp=chrome&pbk=F6PK1mARGsyeoVDKws76F0tNoIC1wd9sEG20c7yF2wY&sid=7963d08380d47375&type=tcp&headerType=none#AmneziaVPN";
+    let amnezia_link = "vless://a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d@203.0.113.42:443?encryption=none&flow=xtls-rprx-vision&security=reality&sni=www.googletagmanager.com&fp=chrome&pbk=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA&sid=0123456789abcdef&type=tcp&headerType=none#ExampleNode";
 
     let preset = zero_config::IranPreset {
         outbounds: zero_config::presets::outbounds_from_links([amnezia_link]),
@@ -5915,7 +5958,7 @@ fn seed_sample_configs(db: &Database) -> Result<()> {
     let id = db.insert_config(
         "AmneziaVPN (VLESS-Reality)",
         "vless",
-        "155.117.13.26",
+        "203.0.113.42",
         443,
         &amnezia_json,
         None,

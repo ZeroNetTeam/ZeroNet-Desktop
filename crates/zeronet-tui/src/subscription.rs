@@ -107,6 +107,7 @@ fn endpoint_of(protocol: &zero_config::OutboundProtocol) -> (String, u16) {
         zero_config::OutboundProtocol::AnyTls(a) => (a.address.to_string(), a.port),
         zero_config::OutboundProtocol::Socks(k) => (k.address.to_string(), k.port),
         zero_config::OutboundProtocol::Tide(t) => (t.address.to_string(), t.port),
+        zero_config::OutboundProtocol::Psiphon(_) => ("Psiphon".into(), 0),
         // A MasterDNS server is named by its tunnel domain; queries go out on port 53.
         zero_config::OutboundProtocol::MasterDns(m) => (m.domain.to_string(), 53),
         _ => ("proxy".into(), 443),
@@ -432,7 +433,7 @@ fn decode_chunked(mut input: &[u8]) -> Result<Vec<u8>, String> {
 mod tests {
     use super::*;
 
-    const VLESS: &str = "vless://245abd35-7efa-4bc8-85d4-a04f3798329f@155.117.13.26:443?encryption=none&flow=xtls-rprx-vision&security=reality&sni=example.com&pbk=F6PK1mARGsyeoVDKws76F0tNoIC1wd9sEG20c7yF2wY&sid=7963d08380d47375&fp=chrome&type=tcp#Node A";
+    const VLESS: &str = "vless://a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d@203.0.113.42:443?encryption=none&flow=xtls-rprx-vision&security=reality&sni=example.com&pbk=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA&sid=0123456789abcdef&fp=chrome&type=tcp#Node A";
 
     #[test]
     fn a_plain_feed_parses_into_profiles() {
@@ -442,7 +443,7 @@ mod tests {
         assert_eq!(feed.skipped, 0);
         assert_eq!(feed.profiles[0].remark, "Node A");
         assert_eq!(feed.profiles[0].protocol, "vless");
-        assert_eq!(feed.profiles[0].address, "155.117.13.26");
+        assert_eq!(feed.profiles[0].address, "203.0.113.42");
         assert_eq!(feed.profiles[0].port, 443);
         // The original link is kept so the profile can be re-shared.
         assert!(feed.profiles[0].link.starts_with("vless://"));
@@ -477,7 +478,7 @@ mod tests {
 
     #[test]
     fn an_unnamed_node_gets_a_generated_name() {
-        let body = "vless://245abd35-7efa-4bc8-85d4-a04f3798329f@1.2.3.4:443?encryption=none&security=none&type=tcp";
+        let body = "vless://a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d@1.2.3.4:443?encryption=none&security=none&type=tcp";
         let feed = parse_feed(body);
         assert_eq!(feed.profiles.len(), 1);
         assert_eq!(feed.profiles[0].remark, "VLESS-1.2.3.4");

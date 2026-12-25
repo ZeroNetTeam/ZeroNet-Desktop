@@ -38,7 +38,7 @@ impl UiRenderer<'_> {
             ModalState::NumberEdit { .. } => (centered_rect(52, 34, area), "NUMBER"),
             ModalState::AshesWarning { .. } => (centered_rect(58, 30, area), "WARNING"),
             ModalState::QuitConfirmation { .. } => (centered_rect(60, 28, area), "QUIT"),
-            ModalState::ManualProfile { .. } => (centered_rect(78, 84, area), "FORM"),
+            ModalState::ManualProfile { .. } => (centered_rect(78, 96, area), "FORM"),
             ModalState::Confirm { .. } => (centered_rect(62, 32, area), "CONFIRM"),
             ModalState::ShareConfig { code, .. } => (
                 share_dialog_rect(area, code.width_cells as u16, code.height_cells as u16),
@@ -1672,7 +1672,7 @@ impl UiRenderer<'_> {
         let field_rows = |area: Rect| -> Vec<Rect> {
             Layout::default()
                 .direction(Direction::Vertical)
-                .constraints([Constraint::Length(2); 6])
+                .constraints([Constraint::Length(2); 9])
                 .split(area)
                 .to_vec()
         };
@@ -1686,8 +1686,13 @@ impl UiRenderer<'_> {
         let transport = TRANSPORTS[form.transport_idx % TRANSPORTS.len()].to_uppercase();
         let uuid = truncate(&form.uuid_or_password, 16);
         let pbk = truncate(&form.pbk, 16);
-
-        let fields: [(usize, &str, &str, Rect); 12] = [
+        let carrier = truncate(&form.carrier_link, 20);
+        let entries = truncate(&form.psiphon_server_entries, 16);
+        let server_list = truncate(&form.psiphon_server_list_url, 16);
+        let signature_key = truncate(&form.psiphon_signature_key, 16);
+        let region = truncate(&form.psiphon_egress_region, 16);
+        let upstream = truncate(&form.psiphon_upstream_proxy_url, 16);
+        let mut fields: Vec<(usize, &str, &str, Rect)> = vec![
             (0, "Remark", form.remark.as_str(), left[0]),
             (1, "Protocol", proto.as_str(), left[1]),
             (2, "Server Host", form.address.as_str(), left[2]),
@@ -1700,8 +1705,17 @@ impl UiRenderer<'_> {
             (9, "TCP Flow", flow.as_str(), right[3]),
             (10, "Transport", transport.as_str(), right[4]),
             (11, "WS Path", form.ws_path.as_str(), right[5]),
+            (12, "Carrier Link", carrier.as_str(), left[6]),
         ];
-
+        if PROTOCOLS[form.protocol_idx % PROTOCOLS.len()] == "psiphon" {
+            fields.extend([
+                (13, "Server Entries", entries.as_str(), right[6]),
+                (14, "Server List URL", server_list.as_str(), left[7]),
+                (15, "Signature Key", signature_key.as_str(), right[7]),
+                (16, "Egress Region", region.as_str(), left[8]),
+                (17, "Upstream Proxy", upstream.as_str(), right[8]),
+            ]);
+        }
         for (idx, label, value, rect) in fields {
             self.interaction
                 .register_hit_box(ComponentId::ManualField(idx), rect);

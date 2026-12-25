@@ -1311,7 +1311,11 @@ impl<'a> UiRenderer<'a> {
                 Cell::from(Line::from(spans))
             } else {
                 let name = if duplicate_names.contains(cfg.remark.as_str()) {
-                    format!("{} · {}:{}", cfg.remark, cfg.address, cfg.port)
+                    if cfg.port == 0 {
+                        format!("{} · {}", cfg.remark, cfg.address)
+                    } else {
+                        format!("{} · {}:{}", cfg.remark, cfg.address, cfg.port)
+                    }
                 } else {
                     cfg.remark.clone()
                 };
@@ -1353,8 +1357,15 @@ impl<'a> UiRenderer<'a> {
 
             let wide_cells = wide.then(|| {
                 (
-                    Cell::from(truncate(&format!("{}:{}", cfg.address, cfg.port), 21))
-                        .style(Style::default().fg(self.theme.muted)),
+                    {
+                        let address = if cfg.port == 0 {
+                            cfg.address.clone()
+                        } else {
+                            format!("{}:{}", cfg.address, cfg.port)
+                        };
+                        Cell::from(truncate(&address, 21))
+                            .style(Style::default().fg(self.theme.muted))
+                    },
                     Cell::from(truncate(&cached_transport(cfg), 14))
                         .style(Style::default().fg(self.theme.muted)),
                 )

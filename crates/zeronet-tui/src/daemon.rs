@@ -889,6 +889,9 @@ pub fn prepare_runnable_config_with(raw_config: &str, options: &EngineOptions) -
         "tuic://",
         "juicity://",
         "anytls://",
+        "psiphon://",
+        "aether://",
+        "chain://",
         "zerov1://",
         "tide://",
         "masterdns://",
@@ -903,8 +906,10 @@ pub fn prepare_runnable_config_with(raw_config: &str, options: &EngineOptions) -
     .any(|scheme| trimmed.starts_with(scheme));
 
     if is_link {
+        let outbounds =
+            crate::sharelink::profile_outbounds(trimmed).map_err(anyhow::Error::msg)?;
         let preset = zero_config::IranPreset {
-            outbounds: zero_config::presets::outbounds_from_links([trimmed]),
+            outbounds,
             listen: options.listen_address().to_string(),
             socks_port: options.socks_port,
             http_port: Some(options.http_port),
@@ -1996,7 +2001,7 @@ mod tests {
 
     const XHTTP_LINK: &str = "vless://00000000-0000-0000-0000-000000000003@x.example.com:443\
         ?security=tls&sni=x.example.com&type=xhttp&path=%2Fx&mode=auto&encryption=none#xhttp";
-    const LINK: &str = "vless://245abd35-7efa-4bc8-85d4-a04f3798329f@155.117.13.26:443?encryption=none&flow=xtls-rprx-vision&security=reality&sni=www.googletagmanager.com&fp=chrome&pbk=F6PK1mARGsyeoVDKws76F0tNoIC1wd9sEG20c7yF2wY&sid=7963d08380d47375&type=tcp&headerType=none#AmneziaVPN";
+    const LINK: &str = "vless://a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d@203.0.113.42:443?encryption=none&flow=xtls-rprx-vision&security=reality&sni=www.googletagmanager.com&fp=chrome&pbk=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA&sid=0123456789abcdef&type=tcp&headerType=none#ExampleNode";
 
     fn inbound_ports(json: &str) -> Vec<(String, u64)> {
         let v: serde_json::Value = serde_json::from_str(json).unwrap();
@@ -2130,7 +2135,7 @@ mod tests {
                 "protocol": "vless",
                 "settings": {"vnext": [{
                     "address": "1.2.3.4", "port": 443,
-                    "users": [{"id": "245abd35-7efa-4bc8-85d4-a04f3798329f", "encryption": "none"}]
+                    "users": [{"id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d", "encryption": "none"}]
                 }]}
             }]
         })
@@ -2398,7 +2403,7 @@ mod tests {
                 "settings": {"vnext": [{
                     "address": "1.2.3.4", "port": 443,
                     "users": [{
-                        "id": "245abd35-7efa-4bc8-85d4-a04f3798329f",
+                        "id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
                         "encryption": "none",
                         "flow": "xtls-rprx-vision"
                     }]
@@ -2430,7 +2435,7 @@ mod tests {
                 "protocol": "vless",
                 "settings": {"vnext": [{
                     "address": "1.2.3.4", "port": 443,
-                    "users": [{"id": "245abd35-7efa-4bc8-85d4-a04f3798329f", "encryption": "none"}]
+                    "users": [{"id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d", "encryption": "none"}]
                 }]},
                 "streamSettings": {"network": "tcp", "security": "tls", "tlsSettings": {"serverName": "a.example"}}
             }]
@@ -2473,12 +2478,12 @@ mod tests {
         let out = set_link_fingerprint(LINK, "safari");
         assert!(out.contains("fp=safari"), "{out}");
         assert!(
-            out.ends_with("#AmneziaVPN"),
+            out.ends_with("#ExampleNode"),
             "the profile name was lost: {out}"
         );
-        assert!(out.contains("pbk=F6PK1mARGsyeoVDKws76F0tNoIC1wd9sEG20c7yF2wY"));
-        assert!(out.contains("sid=7963d08380d47375"));
-        assert!(out.starts_with("vless://245abd35-7efa-4bc8-85d4-a04f3798329f@155.117.13.26:443?"));
+        assert!(out.contains("pbk=AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA"));
+        assert!(out.contains("sid=0123456789abcdef"));
+        assert!(out.starts_with("vless://a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d@203.0.113.42:443?"));
         assert_eq!(out.matches("fp=").count(), 1, "fp was duplicated: {out}");
     }
 
@@ -2514,7 +2519,7 @@ mod tests {
     #[test]
     fn every_setting_reaches_a_config_built_from_a_share_link() {
         // A TLS link: fragmentation is a TLS-only remedy (see below).
-        let tls_link = "vless://245abd35-7efa-4bc8-85d4-a04f3798329f@1.2.3.4:443?encryption=none&security=tls&sni=example.com&fp=chrome&type=tcp#TLS";
+        let tls_link = "vless://a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d@1.2.3.4:443?encryption=none&security=tls&sni=example.com&fp=chrome&type=tcp#TLS";
         let json = prepare_runnable_config_with(tls_link, &loud_options()).unwrap();
         assert_options_applied(&json);
     }
@@ -2678,7 +2683,7 @@ mod tests {
                 "protocol": "vless",
                 "settings": {"vnext": [{
                     "address": "1.2.3.4", "port": 443,
-                    "users": [{"id": "245abd35-7efa-4bc8-85d4-a04f3798329f", "encryption": "none"}]
+                    "users": [{"id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d", "encryption": "none"}]
                 }]},
                 "streamSettings": {
                     "network": "tcp",
@@ -2707,7 +2712,7 @@ mod tests {
                 "protocol": "vless",
                 "settings": {"vnext": [{
                     "address": "1.2.3.4", "port": 443,
-                    "users": [{"id": "245abd35-7efa-4bc8-85d4-a04f3798329f", "encryption": "none"}]
+                    "users": [{"id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d", "encryption": "none"}]
                 }]},
                 "streamSettings": {
                     "network": "tcp",
@@ -2853,7 +2858,7 @@ mod tests {
                 "protocol": "vless",
                 "settings": {"vnext": [{
                     "address": "1.2.3.4", "port": 443,
-                    "users": [{"id": "245abd35-7efa-4bc8-85d4-a04f3798329f", "encryption": "none"}]
+                    "users": [{"id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d", "encryption": "none"}]
                 }]},
                 "streamSettings": {
                     "network": "tcp",
@@ -3016,7 +3021,7 @@ mod tests {
                 "tag": "proxy", "protocol": "vless",
                 "settings": {"vnext": [{
                     "address": "1.2.3.4", "port": 443,
-                    "users": [{"id": "245abd35-7efa-4bc8-85d4-a04f3798329f", "encryption": "none"}]
+                    "users": [{"id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d", "encryption": "none"}]
                 }]},
                 "streamSettings": {"network": "tcp", "security": "tls",
                                    "tlsSettings": {"serverName": "example.com"}}
