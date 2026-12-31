@@ -37,6 +37,7 @@ use throbber_widgets_tui::{Throbber, ThrobberState, BRAILLE_SIX};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActiveTab {
     Dashboard,
+    Engines,
     Subscriptions,
     IpScanner,
     Servers,
@@ -65,6 +66,8 @@ pub struct UiRenderer<'a> {
     pub settings: &'a AppSettings,
     pub stats: &'a DaemonStats,
     pub active_tab: ActiveTab,
+    /// Canonical 30-engine catalog, Auto settings, chains, and firewall editor.
+    pub engines: &'a crate::engines::EnginesState,
     /// The "My server" page: servers the person set up, and the screen open.
     pub servers: &'a crate::servers::ServersState,
     pub configs: &'a [ConfigRecord],
@@ -697,6 +700,7 @@ impl<'a> UiRenderer<'a> {
 
         match self.active_tab {
             ActiveTab::Dashboard => self.render_dashboard(frame, body_chunks[1]),
+            ActiveTab::Engines => self.render_engines(frame, body_chunks[1]),
             ActiveTab::Subscriptions => self.render_subscriptions(frame, body_chunks[1]),
             ActiveTab::IpScanner => self.render_scanner(frame, body_chunks[1]),
             ActiveTab::Servers => self.render_servers(frame, body_chunks[1]),
@@ -712,6 +716,7 @@ impl<'a> UiRenderer<'a> {
                 ComponentId::NavDashboard,
                 " ❖ Dashboard",
             ),
+            (ActiveTab::Engines, ComponentId::NavEngines, " ◈ Engines"),
             (
                 ActiveTab::Subscriptions,
                 ComponentId::NavSubscriptions,
@@ -951,7 +956,10 @@ impl<'a> UiRenderer<'a> {
         let state = OrbState::from(self.stats.status);
         let hovered = self.interaction.is_hovered(ComponentId::ConnectButton);
 
+        let engine_title = format!(" Engine: {} ", self.engines.active_label());
         let block = Block::default()
+            .title(engine_title)
+            .title_style(Style::default().fg(self.theme.muted))
             .borders(Borders::ALL)
             .border_type(BorderType::Rounded)
             .border_style(self.theme.border_style(hovered))

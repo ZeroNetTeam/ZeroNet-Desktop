@@ -24,6 +24,7 @@ pub enum ComponentId {
 
     // Navigation
     NavDashboard,
+    NavEngines,
     NavSubscriptions,
     NavScanner,
     NavServers,
@@ -36,6 +37,11 @@ pub enum ComponentId {
     // Main Actions
     ConnectButton,
     ModeToggle,
+
+    // Engines
+    EngineAutoCard,
+    EngineCategoryChip(usize),
+    EngineRow(usize),
 
     // Subscriptions
     RefreshSubsButton,

@@ -196,6 +196,8 @@ pub struct AppSettings {
     /// once LAN access is on. Made once and kept, so a phone or TV set up with
     /// it keeps working; empty until LAN access is first switched on.
     pub lan_password: String,
+    /// Canonical 30-engine configuration JSON (`zero_engines::EngineBundleConfig`).
+    pub engines_config_json: String,
     /// The answer to "may ZeroNet use Cloudflare WARP?": `""` (never asked),
     /// `on`, or `off`. Read by `warp_bootstrap::Consent::parse`, which treats
     /// anything else as "never asked" so a hand-edited file cannot opt
@@ -267,6 +269,7 @@ impl Default for AppSettings {
             finder_max_tier: 2,
             finder_keep: 40,
             lan_password: String::new(),
+            engines_config_json: String::new(),
             warp_consent: String::new(),
         }
     }
@@ -681,6 +684,7 @@ impl Database {
                         }
                     }
                     "lan_credential" => settings.lan_password = item.1,
+                    "engines_config_json" => settings.engines_config_json = item.1,
                     // Read back through the parser rather than stored as it
                     // was written: the answer is one of three words, so this
                     // is also what bounds it. A hand-edited file can hold
@@ -847,6 +851,7 @@ impl Database {
             ("finder_max_tier", &settings.finder_max_tier.to_string()),
             ("finder_keep", &settings.finder_keep.to_string()),
             ("lan_credential", &settings.lan_password),
+            ("engines_config_json", &settings.engines_config_json),
             ("warp_consent", &settings.warp_consent),
         ];
 
@@ -1521,6 +1526,7 @@ mod tests {
             finder_max_tier: 3,
             finder_keep: 12,
             lan_password: "lan-secret".into(),
+            engines_config_json: r#"{"direct_preset":"s05"}"#.into(),
             warp_consent: "on".into(),
         }
     }

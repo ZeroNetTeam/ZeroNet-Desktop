@@ -400,6 +400,7 @@ struct App<'a> {
     /// Revision of the last daemon transition already reported to the user.
     reported_revision: u64,
     active_tab: ActiveTab,
+    engines: zeronet_tui::engines::EnginesState,
     /// The "My server" page: the servers set up from here and what is open.
     servers: zeronet_tui::servers::ServersState,
     configs: Vec<ConfigRecord>,
@@ -733,6 +734,8 @@ impl<'a> App<'a> {
         let mut connection = ConnectionManager::new();
         connection.restore_selection(restore);
 
+        let engines =
+            zeronet_tui::engines::EnginesState::from_json(&settings.engines_config_json);
         Ok(Self {
             db,
             daemon,
@@ -747,6 +750,7 @@ impl<'a> App<'a> {
             stats,
             reported_revision: 0,
             active_tab: ActiveTab::Dashboard,
+            engines,
             servers: Self::load_servers(db),
             configs,
             subscriptions: db.get_subscriptions()?,
@@ -1452,6 +1456,7 @@ impl<'a> App<'a> {
             settings: &self.settings,
             stats: &self.stats,
             active_tab: self.active_tab,
+            engines: &self.engines,
             servers: &self.servers,
             configs: &self.configs,
             subscriptions: &self.subscriptions,
@@ -1821,6 +1826,28 @@ impl<'a> App<'a> {
                 }
             }
             return Ok(());
+        }
+
+        if self.active_tab == ActiveTab::Engines
+            && !self.modal_state.is_active()
+            && !self.filter_focused
+        {
+            if self.engines.typing()
+                && key.code == KeyCode::Char('v')
+                && key.modifiers.contains(KeyModifiers::CONTROL)
+            {
+                match self.clipboard.paste() {
+                    Ok(text) => self.engines.paste(text.trim()),
+                    Err(e) => self.toasts.warning(e),
+                }
+                self.dirty = true;
+                return Ok(());
+            }
+            if let Some(effects) = self.engines.on_key(key) {
+                self.dirty = true;
+                self.run_engine_effects(effects);
+                return Ok(());
+            }
         }
 
         // The "My server" page reads its own keys (its form is text fields and
@@ -3459,6 +3486,15 @@ impl App<'_> {
             return Ok(());
         }
 
+        if self.active_tab == ActiveTab::Engines
+            && !self.modal_state.is_active()
+            && self.engines.typing()
+        {
+            self.engines.paste(trimmed);
+            self.dirty = true;
+            return Ok(());
+        }
+
         if self.active_tab == ActiveTab::Servers
             && !self.modal_state.is_active()
             && self.servers.typing()
@@ -4514,7 +4550,29 @@ impl App<'_> {
                 self.effects.trigger_rainbow(x as f64, y as f64);
             }
             ComponentId::NavDashboard => self.active_tab = ActiveTab::Dashboard,
+            ComponentId::NavEngines => self.active_tab = ActiveTab::Engines,
             ComponentId::NavSubscriptions => self.active_tab = ActiveTab::Subscriptions,
+            ComponentId::EngineAutoCard => {
+                if self.engines.view == zeronet_tui::engines::EnginesView::List {
+                    let fx = self.engines.toggle_auto();
+                    self.run_engine_effects(fx);
+                }
+            }
+            ComponentId::EngineCategoryChip(idx) => {
+                if self.engines.view == zeronet_tui::engines::EnginesView::List {
+                    if let Some(&cat) =
+                        zeronet_tui::engines::EngineFilterCategory::ALL.get(idx)
+                    {
+                        self.engines.set_category(cat);
+                    }
+                }
+            }
+            ComponentId::EngineRow(idx) => {
+                if self.engines.view == zeronet_tui::engines::EnginesView::List {
+                    let fx = self.engines.select_row(idx);
+                    self.run_engine_effects(fx);
+                }
+            }
             ComponentId::NavScanner => self.active_tab = ActiveTab::IpScanner,
             ComponentId::NavServers => self.active_tab = ActiveTab::Servers,
             ComponentId::NavSettings => self.active_tab = ActiveTab::Settings,
@@ -5588,7 +5646,8 @@ fn count(n: usize, one: &str, many: &str) -> String {
 
 fn next_tab(tab: ActiveTab) -> ActiveTab {
     match tab {
-        ActiveTab::Dashboard => ActiveTab::Subscriptions,
+        ActiveTab::Dashboard => ActiveTab::Engines,
+        ActiveTab::Engines => ActiveTab::Subscriptions,
         ActiveTab::Subscriptions => ActiveTab::IpScanner,
         ActiveTab::IpScanner => ActiveTab::Servers,
         ActiveTab::Servers => ActiveTab::Activity,
@@ -5600,11 +5659,34 @@ fn next_tab(tab: ActiveTab) -> ActiveTab {
 fn prev_tab(tab: ActiveTab) -> ActiveTab {
     match tab {
         ActiveTab::Dashboard => ActiveTab::Settings,
-        ActiveTab::Subscriptions => ActiveTab::Dashboard,
+        ActiveTab::Engines => ActiveTab::Dashboard,
+        ActiveTab::Subscriptions => ActiveTab::Engines,
         ActiveTab::IpScanner => ActiveTab::Subscriptions,
         ActiveTab::Servers => ActiveTab::IpScanner,
         ActiveTab::Activity => ActiveTab::Servers,
         ActiveTab::Settings => ActiveTab::Activity,
+    }
+}
+
+impl App<'_> {
+    fn run_engine_effects(&mut self, effects: Vec<zeronet_tui::engines::EngineEffect>) {
+        for effect in effects {
+            match effect {
+                zeronet_tui::engines::EngineEffect::Persist => {
+                    self.settings.engines_config_json = self.engines.to_json();
+                    if let Err(err) = self.db.save_settings(&self.settings) {
+                        self.toasts
+                            .error(format!("Could not save engine settings: {err}"));
+                    }
+                }
+                zeronet_tui::engines::EngineEffect::Toast(msg) => {
+                    self.toasts.info(msg);
+                }
+                zeronet_tui::engines::EngineEffect::OpenIpScanner => {
+                    self.active_tab = ActiveTab::IpScanner;
+                }
+            }
+        }
     }
 }
 
@@ -5665,6 +5747,35 @@ fn endpoint_of(protocol: &zero_config::OutboundProtocol) -> (String, u16) {
         zero_config::OutboundProtocol::Tide(t) => (t.address.to_string(), t.port),
         // A MasterDNS server is named by its tunnel domain; queries go out on port 53.
         zero_config::OutboundProtocol::MasterDns(m) => (m.domain.to_string(), 53),
+        zero_config::OutboundProtocol::Dnstt(d) => (d.domain.to_string(), 53),
+        zero_config::OutboundProtocol::Mtproto(m) => (m.address.to_string(), m.port),
+        zero_config::OutboundProtocol::Naive(n) => (n.address.to_string(), n.port),
+        zero_config::OutboundProtocol::Opera(o) => (
+            o.override_host
+                .as_deref()
+                .or(o.fake_sni.as_deref())
+                .unwrap_or("opera-proxy")
+                .to_string(),
+            o.override_port.unwrap_or(443),
+        ),
+        zero_config::OutboundProtocol::Sstp(s) => (s.address.to_string(), s.port),
+        zero_config::OutboundProtocol::OpenVpn(o) => (o.address.to_string(), o.port),
+        zero_config::OutboundProtocol::Snowflake(s) => (
+            s.front.as_deref().unwrap_or("snowflake").to_string(),
+            443,
+        ),
+        zero_config::OutboundProtocol::Fluxcore(f) => (
+            f.address
+                .as_ref()
+                .map_or_else(|| "fluxcore".to_string(), ToString::to_string),
+            f.port.unwrap_or(443),
+        ),
+        zero_config::OutboundProtocol::OpenRung(r) => (
+            r.address
+                .as_ref()
+                .map_or_else(|| "openrung".to_string(), ToString::to_string),
+            r.port.unwrap_or(443),
+        ),
         _ => ("proxy".into(), 443),
     }
 }
@@ -6060,7 +6171,7 @@ mod tests {
         // Every page is visited exactly once per lap, in sidebar order.
         let mut tab = ActiveTab::Dashboard;
         let mut seen = vec![tab];
-        for _ in 0..5 {
+        for _ in 0..6 {
             tab = next_tab(tab);
             seen.push(tab);
         }
@@ -6068,6 +6179,7 @@ mod tests {
             seen,
             [
                 ActiveTab::Dashboard,
+                ActiveTab::Engines,
                 ActiveTab::Subscriptions,
                 ActiveTab::IpScanner,
                 ActiveTab::Servers,

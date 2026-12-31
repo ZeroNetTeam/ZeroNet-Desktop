@@ -16,10 +16,13 @@ path = "src/lib.rs"
 [features]
 # Build in the Tor client (Arti). Off by default; see zero-runtime's `tor`.
 tor = ["zero-runtime/tor"]
+# Build in the native Rust Psiphon client.
+psiphon = ["zero-runtime/psiphon"]
 
 [dependencies]
 zero-core = { workspace = true }
 zero-config = { workspace = true }
+zero-engines = { workspace = true }
 zero-runtime = { workspace = true }
 zero-tun = { workspace = true }
 zero-scanner = { workspace = true }

@@ -110,6 +110,35 @@ fn endpoint_of(protocol: &zero_config::OutboundProtocol) -> (String, u16) {
         zero_config::OutboundProtocol::Psiphon(_) => ("Psiphon".into(), 0),
         // A MasterDNS server is named by its tunnel domain; queries go out on port 53.
         zero_config::OutboundProtocol::MasterDns(m) => (m.domain.to_string(), 53),
+        zero_config::OutboundProtocol::Dnstt(d) => (d.domain.to_string(), 53),
+        zero_config::OutboundProtocol::Mtproto(m) => (m.address.to_string(), m.port),
+        zero_config::OutboundProtocol::Naive(n) => (n.address.to_string(), n.port),
+        zero_config::OutboundProtocol::Opera(o) => (
+            o.override_host
+                .as_deref()
+                .or(o.fake_sni.as_deref())
+                .unwrap_or("opera-proxy")
+                .to_string(),
+            o.override_port.unwrap_or(443),
+        ),
+        zero_config::OutboundProtocol::Sstp(s) => (s.address.to_string(), s.port),
+        zero_config::OutboundProtocol::OpenVpn(o) => (o.address.to_string(), o.port),
+        zero_config::OutboundProtocol::Snowflake(s) => (
+            s.front.as_deref().unwrap_or("snowflake").to_string(),
+            443,
+        ),
+        zero_config::OutboundProtocol::Fluxcore(f) => (
+            f.address
+                .as_ref()
+                .map_or_else(|| "fluxcore".to_string(), ToString::to_string),
+            f.port.unwrap_or(443),
+        ),
+        zero_config::OutboundProtocol::OpenRung(r) => (
+            r.address
+                .as_ref()
+                .map_or_else(|| "openrung".to_string(), ToString::to_string),
+            r.port.unwrap_or(443),
+        ),
         _ => ("proxy".into(), 443),
     }
 }
